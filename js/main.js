@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import {
   ESTADOS, FILTROS, CERTIFICADO, infoEstado, vanosDeTramo, avanceTramo, sumarAvances,
-  zonasDe, normalizar, fechaAR, telefono
+  zonasDe, normalizar, fechaAR, telefono, peligrososDe, mensajeWpp, hoyISO
 } from './logica.js';
 import { VERSION_APP } from './config.js';
 import * as fotos from './fotos.js';
@@ -15,7 +15,7 @@ const S = {
   tramos: {}, lista: [], meta: { desdeCache: true, pendientes: false }, cargado: false, errorDatos: null,
   lineas: {},
   subs: [],
-  busqueda: '', filtro: 'todos', seleccion: new Set(), hoja: null, confirmar: null,
+  busqueda: '', filtro: 'todos', filtroAlAbrir: null, wpp: null, seleccion: new Set(), hoja: null, confirmar: null,
   instalar: null,
   cola: [], colaRes: fotos.resumen([]), subiendo: [],
   zona: leerPref('poda-zona') || '',
@@ -59,6 +59,7 @@ const icono = {
   ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>',
   sol: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   luna: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  wpp: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.2.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.4-.3z"/></svg>',
   camara: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   descarga: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   compartir: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -122,6 +123,7 @@ function enrutar() {
   const r = ruta();
   if (r.a === 't' && r.b) {
     if (S.tramoAbierto !== r.b) { S.tramoAbierto = r.b; S.seleccion = new Set(); S.filtro = 'todos'; }
+    if (S.filtroAlAbrir) { S.filtro = S.filtroAlAbrir; S.filtroAlAbrir = null; }
     return vistaTramo();
   }
   S.tramoAbierto = null;
@@ -266,8 +268,10 @@ function pintarListaInicio() {
       <div class="grilla-zonas">
         ${todas.map(z => {
           const av = sumarAvances(z.tramos.map(avanceTramo));
+          const nPel = peligrososDe(z.tramos).reduce((a, x) => a + x.vanos.length, 0);
           return `<button class="tarjeta tarjeta-zona" data-accion="zona" data-valor="${esc(z.nombre)}">
             <strong class="tarjeta-titulo">${esc(z.nombre)}</strong>
+            ${nPel ? `<span class="peligro-chip">⚠ ${nPel} vano${nPel === 1 ? '' : 's'} con poda peligrosa</span>` : ''}
             ${barraEstados(av)}
             <div class="fila-esp chico"><span>${z.tramos.length} tramo${z.tramos.length === 1 ? '' : 's'} · ${av.cert} de ${av.total} certificados</span><span class="gris">${av.pct}%</span></div>
           </button>`;
@@ -289,7 +293,18 @@ function pintarListaInicio() {
     tramos: z.tramos.filter(t => !q || normalizar(`${t.linea} tramo ${t.tramoTxt || t.tramo} ${t.zona}`).includes(q))
   })).filter(z => z.tramos.length);
 
+  const peligro = q ? [] : peligrososDe(todas.filter(z => z.nombre === S.zona).flatMap(z => z.tramos));
+  const nPeligro = peligro.reduce((a, x) => a + x.vanos.length, 0);
   cont.innerHTML = `
+    ${nPeligro ? `
+    <section class="peligro" aria-label="Poda peligrosa">
+      <div><h2>⚠ Poda peligrosa · ${nPeligro} vano${nPeligro === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca y en altura de esta zona. Tocá un tramo para verla.</span></div>
+      ${peligro.map(({ t, vanos }) => `
+        <button class="peligro-tramo" data-accion="ir-peligrosa" data-id="${esc(t.id)}">
+          <span class="peligro-cab"><strong>Tramo ${esc(t.tramoTxt || t.tramo)} · ${esc(t.linea)}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
+          <span class="peligro-vanos">${vanos.map(v => { const e = infoEstado(v.estado); return `<span class="peligro-vano" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}</span>`; }).join('')}</span>
+        </button>`).join('')}
+    </section>` : ''}
     ${zonas.length ? '' : '<p class="nota">Ningún tramo de esta zona coincide con la búsqueda.</p>'}
     ${zonas.map(z => {
       const avZ = sumarAvances(z.tramos.map(avanceTramo));
@@ -359,7 +374,7 @@ function vistaTramo() {
     <nav class="filtros" aria-label="Filtro">
       ${FILTROS.map(f => {
         const n = vanos.filter(f.pasa).length;
-        return `<button class="pill ${S.filtro === f.id ? 'activo' : ''}" data-accion="filtro" data-valor="${f.id}" aria-pressed="${S.filtro === f.id}">${f.texto} · ${n}</button>`;
+        return `<button class="pill ${S.filtro === f.id ? 'activo' : ''} ${n ? '' : 'pill-vacio'}" data-accion="filtro" data-valor="${esc(f.id)}" aria-pressed="${S.filtro === f.id}">${f.color ? `<i class="punto" style="background:${f.color}"></i>` : ''}${esc(f.texto)} · ${n}</button>`;
       }).join('')}
     </nav>
     <div class="barra-seleccion">
@@ -392,6 +407,7 @@ function vistaTramo() {
         : `<div class="pie-texto"><strong>${esc(t.linea)}</strong><span class="${t._pendiente ? 'ambar' : 'verde'}">${t._pendiente ? 'Cambios sin enviar · se envían al volver la señal' : (S.meta.desdeCache && !navigator.onLine ? 'Sin señal · nada pendiente' : 'Todo enviado')}</span></div>`}
     </footer>
     ${S.hoja === 'estado' ? hojaEstado(t) : ''}
+    ${S.hoja === 'wpp' ? hojaWpp() : ''}
     ${S.hoja === 'accesos' ? hojaAccesos(t, linea) : ''}
     ${S.hoja === 'cert' ? hojaCertificado(t) : ''}
     ${S.hoja === 'cola' ? hojaCola() : ''}
@@ -590,6 +606,21 @@ function hojaEstado(t) {
   </div>`;
 }
 
+function hojaWpp() {
+  const w = S.wpp;
+  if (!w) return '';
+  return `
+  <div class="velo" data-accion="cerrar-hoja">
+    <div class="hoja" role="dialog" aria-modal="true" aria-label="Avisar por WhatsApp" data-accion="nada">
+      <div><span class="etiqueta">Estado guardado</span><strong class="hoja-titulo">${w.n} vano${w.n === 1 ? '' : 's'} · ${esc(w.estado)}</strong></div>
+      <label>¿Querés avisar por WhatsApp? Podés editar el mensaje:
+        <textarea data-wpp rows="8">${esc(w.texto)}</textarea></label>
+      <button class="btn btn-wpp btn-grande" data-accion="enviar-wpp">${icono.wpp}Enviar por WhatsApp</button>
+      <button class="btn btn-secundario" data-accion="cerrar-hoja">Ahora no</button>
+    </div>
+  </div>`;
+}
+
 function hojaAccesos(t, linea) {
   const accesos = (linea && linea.accesos) || [];
   const tel = (nombre, num) => {
@@ -655,13 +686,21 @@ app.addEventListener('click', async e => {
   if (acc === 'nada') return;
   if (acc === 'cerrar-hoja') {
     if (el.classList.contains('velo') && e.target !== el) return;
-    S.hoja = null; S.confirmar = null; limpiarCert(); conservarScroll(vistaTramo); return;
+    S.hoja = null; S.confirmar = null; S.wpp = null; limpiarCert(); conservarScroll(vistaTramo); return;
   }
   if (acc === 'salir') { limpiarSubs(); await db.salir(); location.hash = '#/'; return; }
   if (acc === 'reiniciar') { location.reload(); return; }
   if (acc === 'instalar' && S.instalar) { S.instalar.prompt(); S.instalar = null; refrescarAvisos(); return; }
 
   if (acc === 'filtro') { S.filtro = el.dataset.valor; conservarScroll(vistaTramo); return; }
+  if (acc === 'ir-peligrosa') { S.filtroAlAbrir = 'peligrosa'; location.hash = '#/t/' + encodeURIComponent(el.dataset.id); return; }
+  if (acc === 'enviar-wpp') {
+    const ta = app.querySelector('[data-wpp]');
+    const texto = (ta ? ta.value : (S.wpp && S.wpp.texto) || '').trim();
+    if (texto) window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+    S.wpp = null; S.hoja = null; conservarScroll(vistaTramo);
+    return;
+  }
   if (acc === 'elegir') {
     const k = el.dataset.clave;
     S.seleccion.has(k) ? S.seleccion.delete(k) : S.seleccion.add(k);
@@ -725,8 +764,11 @@ function aplicar(estado) {
   if (!t || !claves.length) return;
   db.cambiarEstados(t, claves, estado, S.perfil)
     .catch(err => toast('No se pudo guardar: ' + (err.code === 'permission-denied' ? 'tu usuario no tiene permiso.' : err.message), 'error'));
-  S.seleccion = new Set(); S.hoja = null; S.confirmar = null;
-  toast(`${claves.length} vano${claves.length === 1 ? '' : 's'} · ${estado}`, 'ok');
+  // Después de guardar se ofrece (no se manda solo) el aviso por WhatsApp
+  const vanos = claves.map(k => ({ clave: k, ...t.vanos[k] })).sort((a, b) => (a.o || 0) - (b.o || 0));
+  const empresas = [...new Set(vanos.map(v => v.empresa).filter(Boolean))];
+  S.wpp = { texto: mensajeWpp({ tramo: t, vanos, estado, fecha: hoyISO(), inspector: S.perfil.nombre || S.perfil.usuario || '', empresa: empresas.join(', ') }), n: claves.length, estado };
+  S.seleccion = new Set(); S.hoja = 'wpp'; S.confirmar = null; // la hoja ya confirma que se guardó
   if (navigator.vibrate) navigator.vibrate(30);
   conservarScroll(vistaTramo);
 }

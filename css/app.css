@@ -385,3 +385,31 @@ label.btn { flex-direction: row; }
 :root[data-tema=oscuro] .vano-foto.en-cola { color: #E8B65A; }
 :root[data-tema=oscuro] .spinner { border-color: var(--borde); border-top-color: #6CCBA4; }
 [hidden] { display: none !important; }
+
+/* Poda peligrosa en el inicio */
+.peligro { background: #FFF1F0; border: 1px solid #F3B4AE; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.peligro h2 { color: #B42318; font-size: 16px; margin: 0; }
+.peligro-sub { color: #912018; }
+.peligro-tramo { text-align: left; font: inherit; color: inherit; background: #fff; border: 1px solid #F3B4AE; border-radius: 12px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.peligro-tramo:hover { border-color: #B42318; }
+.peligro-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.peligro-vanos { display: flex; flex-wrap: wrap; gap: 6px; }
+.peligro-vano { font-size: 12.5px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); padding: 3px 8px; border-radius: 6px; }
+.peligro-chip { align-self: flex-start; font-size: 12.5px; font-weight: 700; color: #B42318; background: #FFF1F0; border: 1px solid #F3B4AE; border-radius: 999px; padding: 2px 10px; }
+:root[data-tema=oscuro] .peligro { background: #2E1513; border-color: #6B2A24; }
+:root[data-tema=oscuro] .peligro h2, :root[data-tema=oscuro] .peligro-sub { color: #F6A49B; }
+:root[data-tema=oscuro] .peligro-tramo { background: var(--superficie); border-color: #6B2A24; }
+:root[data-tema=oscuro] .peligro-vano { background: color-mix(in srgb, var(--c) 18%, var(--superficie)); }
+:root[data-tema=oscuro] .peligro-chip { background: #2E1513; border-color: #6B2A24; color: #F6A49B; }
+
+/* Filtros por estado */
+.pill .punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.pill-vacio { opacity: .55; }
+.pill.activo .punto { box-shadow: 0 0 0 2px #fff; }
+
+/* WhatsApp */
+.btn-wpp { background: #25D366; border-color: #25D366; color: #fff; }
+.btn-wpp:hover { background: #1EBE5A; }
+.hoja textarea[data-wpp] { font-family: inherit; font-size: 14px; }
+
+:root[data-tema=oscuro] .btn-wpp { background: #1EA653; border-color: #1EA653; color: #fff; }

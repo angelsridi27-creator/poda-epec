@@ -18,14 +18,36 @@ export function infoEstado(id) {
   return POR_ID[id] || POR_ID[PENDIENTE];
 }
 
-/** Filtros de la vista de tramo. */
+/** Poda peligrosa: se muestra primero en el inicio. */
+export const PELIGROSOS = ['Poda Cerca', 'Poda Muy Cerca', 'Poda en Altura'];
+export function esPeligroso(v) { return PELIGROSOS.includes(infoEstado(v && v.estado).id); }
+
+/** Filtros de la vista de tramo: todos, uno por estado y la poda peligrosa. */
 export const FILTROS = [
   { id: 'todos', texto: 'Todos', pasa: () => true },
-  { id: 'pendiente', texto: 'Pendientes', pasa: v => infoEstado(v.estado).grupo === 'pendiente' },
-  { id: 'podado', texto: 'Podados', pasa: v => infoEstado(v.estado).grupo === 'podado' },
-  { id: 'restos', texto: 'Restos', pasa: v => infoEstado(v.estado).grupo === 'restos' },
-  { id: 'certificado', texto: 'Certificados', pasa: v => infoEstado(v.estado).grupo === 'certificado' }
+  ...ESTADOS.map(e => ({ id: e.id, texto: e.corto, color: e.color, pasa: v => infoEstado(v.estado).id === e.id })),
+  { id: 'peligrosa', texto: '⚠ Peligrosa', pasa: esPeligroso }
 ];
+
+/** Vanos con poda peligrosa de una lista de tramos, agrupados por tramo. */
+export function peligrososDe(tramos) {
+  return tramos.map(t => ({ t, vanos: vanosDeTramo(t).filter(esPeligroso) })).filter(x => x.vanos.length);
+}
+
+/** Mensaje de WhatsApp para avisar un cambio de estado. */
+export function mensajeWpp({ tramo, vanos, estado, fecha, inspector, empresa }) {
+  const lista = vanos.map(v => v.v).join(', ');
+  return [
+    '*EPEC · Poda en LAT*',
+    `Línea: ${tramo.linea}`,
+    `${tramo.zona ? tramo.zona + ' · ' : ''}Tramo ${tramo.tramoTxt || tramo.tramo}`,
+    `Vano${vanos.length === 1 ? '' : 's'}: ${lista}`,
+    `Estado: *${estado}*`,
+    `Fecha: ${fechaAR(fecha)}`,
+    empresa ? `Empresa: ${empresa}` : '',
+    inspector ? `Inspector: ${inspector}` : ''
+  ].filter(Boolean).join('\n');
+}
 
 /** Vanos activos de un tramo, en el orden de la Hoja 1. */
 export function vanosDeTramo(tramo) {
