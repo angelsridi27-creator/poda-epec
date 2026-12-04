@@ -2,7 +2,9 @@
 import * as db from './db.js';
 import {
   ESTADOS, FILTROS, CERTIFICADO, infoEstado, vanosDeTramo, avanceTramo, sumarAvances,
-  zonasDe, normalizar, fechaAR, telefono, peligrososDe, mensajeWpp, hoyISO
+  zonasDe, normalizar, fechaAR, telefono, peligrososDe, mensajeWpp, hoyISO,
+  CATEGORIAS, categoriaDe, esLimpieza, filtrosDe, estadosDe, aspectoVano, leerLimpieza, textoLimpieza,
+  OBS_LIMPIEZA, textoUbicacion
 } from './logica.js';
 import { VERSION_APP } from './config.js';
 import * as fotos from './fotos.js';
@@ -15,10 +17,11 @@ const S = {
   tramos: {}, lista: [], meta: { desdeCache: true, pendientes: false }, cargado: false, errorDatos: null,
   lineas: {},
   subs: [],
-  busqueda: '', filtro: 'todos', filtroAlAbrir: null, wpp: null, seleccion: new Set(), hoja: null, confirmar: null,
+  busqueda: '', filtro: 'todos', filtroAlAbrir: null, wpp: null, obsSel: new Set(), seleccion: new Set(), hoja: null, confirmar: null,
   instalar: null,
   cola: [], colaRes: fotos.resumen([]), subiendo: [],
   zona: leerPref('poda-zona') || '',
+  cat: leerPref('poda-cat') === 'limpieza' ? 'limpieza' : 'poda',
   cert: null
 };
 const app = document.getElementById('app');
@@ -133,7 +136,7 @@ function enrutar() {
 function repintar() {
   const r = ruta();
   if (!S.user || !puedeUsar()) return;
-  if (S.hoja === 'cert') return refrescarAvisos(); // no borrar lo que se está escribiendo
+  if (S.hoja === 'cert' || S.hoja === 'wpp') return refrescarAvisos(); // no borrar lo que se está escribiendo
   if (r.a === 't') conservarScroll(vistaTramo);
   else pintarListaInicio();
 }
@@ -207,8 +210,15 @@ function encabezado({ titulo, sub = '', volver = '', extra = '' }) {
 /** Barra de avance con un tramo de color por estado. */
 function barraEstados(av) {
   if (!av.total) return '<div class="avance"></div>';
-  return `<div class="avance" aria-hidden="true">${ESTADOS.filter(e => e.grupo !== 'pendiente')
-    .map(e => `<span style="width:${av.porEstado[e.id] / av.total * 100}%;background:${e.color}"></span>`).join('')}</div>`;
+  return `<div class="avance" aria-hidden="true">${(av.barra || [])
+    .map(b => `<span style="width:${b.n / av.total * 100}%;background:${b.color}"></span>`).join('')}</div>`;
+}
+
+/** Selector de categoría principal: Poda | Limpieza de traza. */
+function selectorCategoria() {
+  return `<div class="selector-cat" role="tablist" aria-label="Categoría">
+    ${CATEGORIAS.map(c => `<button class="seg ${S.cat === c.id ? 'activo' : ''}" role="tab" aria-selected="${S.cat === c.id}" data-accion="cat" data-valor="${c.id}">${esc(c.texto)}</button>`).join('')}
+  </div>`;
 }
 
 // ---------------- Inicio: zonas y tramos ----------------
@@ -224,6 +234,7 @@ function vistaInicio() {
       extra: `${botonTema()}<button class="btn-icono" data-accion="salir" aria-label="Salir">${icono.salir}</button>`
     })}
     <div data-avisos="inicio">${avisoConexion()}${avisoFotos()}${avisoInstalar()}</div>
+    <div data-categoria>${selectorCategoria()}</div>
     <div data-zonas></div>
     <div class="buscador" data-caja-buscar>
       ${icono.buscar}
@@ -253,9 +264,19 @@ function pintarListaInicio() {
     return;
   }
 
-  const todas = zonasDe(S.lista);
-  if (S.zona && !todas.some(z => z.nombre === S.zona)) { S.zona = ''; guardarPref('poda-zona', ''); }
-  if (!S.zona && todas.length === 1) S.zona = todas[0].nombre;
+  const cajaCat = app.querySelector('[data-categoria]');
+  if (cajaCat) cajaCat.innerHTML = selectorCategoria();
+  const deCat = S.lista.filter(t => categoriaDe(t) === S.cat);
+  if (!deCat.length) {
+    const cz = app.querySelector('[data-zonas]'); if (cz) cz.innerHTML = '';
+    const cb = app.querySelector('[data-caja-buscar]'); if (cb) cb.hidden = true;
+    cont.innerHTML = `<div class="vacio"><strong>No hay tramos de ${S.cat === 'limpieza' ? 'limpieza de traza' : 'poda'} cargados</strong><span>${S.cat === 'limpieza' ? 'Los vanos de limpieza de traza salen de la Hoja 2 de la planilla APP_Poda.' : 'Los vanos de poda salen de la Hoja 1 de la planilla APP_Poda.'}</span></div>`;
+    return;
+  }
+  const todas = zonasDe(deCat);
+  // la zona elegida se recuerda aunque esta categoría no tenga tramos en ella
+  if (S.zona && !todas.some(z => z.nombre === S.zona)) S.zona = '';
+  if (!S.zona) S.zona = (todas.some(z => z.nombre === leerPref('poda-zona')) && leerPref('poda-zona')) || (todas.length === 1 ? todas[0].nombre : '');
   const cajaZonas = app.querySelector('[data-zonas]');
   const cajaBuscar = app.querySelector('[data-caja-buscar]');
 
@@ -346,6 +367,8 @@ function vistaTramo() {
   }
   const vanos = vanosDeTramo(t);
   const av = avanceTramo(t);
+  const lt = esLimpieza(t);
+  const FILTROS = filtrosDe(t);
   const filtro = FILTROS.find(f => f.id === S.filtro) || FILTROS[0];
   const visibles = vanos.filter(filtro.pasa);
   // la selección solo puede tener vanos que existen
@@ -360,16 +383,16 @@ function vistaTramo() {
   <div class="pantalla ancha">
     ${encabezado({
       titulo: t.linea,
-      sub: `${t.zona} · Tramo ${t.tramoTxt || t.tramo}`,
+      sub: `${lt ? 'Limpieza de traza · ' : ''}${t.zona} · Tramo ${t.tramoTxt || t.tramo}`,
       volver: '#/',
-      extra: `<button class="btn-icono texto" data-accion="cert" aria-label="Certificado en PDF">${icono.doc}<span class="solo-ancho">Certificado</span></button>
+      extra: `${lt ? '' : `<button class="btn-icono texto" data-accion="cert" aria-label="Certificado en PDF">${icono.doc}<span class="solo-ancho">Certificado</span></button>`}
               <button class="btn-icono texto" data-accion="accesos" aria-label="Accesos y OT">${icono.llave}<span class="solo-ancho">Accesos y OT</span></button>`
     })}
     <div data-avisos>${avisoConexion()}${avisoFotos()}</div>
     <div class="resumen">
       <div class="fila-esp"><strong>${av.cert} de ${av.total} certificados · ${av.pct}%</strong>${privados.length ? `<span class="chico gris">Privado: ${esc(privados.join(', '))}</span>` : ''}</div>
       ${barraEstados(av)}
-      <div class="leyenda">${ESTADOS.map(e => av.porEstado[e.id] ? `<span><i style="background:${e.color}"></i>${esc(e.corto)} ${av.porEstado[e.id]}</span>` : '').join('')}</div>
+      <div class="leyenda">${estadosDe(t).map(e => av.porEstado[e.id] ? `<span><i style="background:${e.color}"></i>${esc(e.corto)} ${av.porEstado[e.id]}</span>` : '').join('')}</div>
     </div>
     <nav class="filtros" aria-label="Filtro">
       ${FILTROS.map(f => {
@@ -385,14 +408,14 @@ function vistaTramo() {
       ${visibles.length ? '' : '<p class="nota">No hay vanos en este filtro.</p>'}
       <div class="grilla-vanos">
         ${visibles.map(v => {
-          const e = infoEstado(v.estado);
+          const e = aspectoVano(t, v);
           const sel = S.seleccion.has(v.clave);
           const enCola = S.colaRes.porVano[t.id + '|' + v.clave] || 0;
-          return `<button class="vano ${sel ? 'elegido' : ''} ${e.id === CERTIFICADO ? 'vano-cert' : ''}" style="--c:${e.color};--f:${e.fondo}" data-accion="elegir" data-clave="${esc(v.clave)}" aria-pressed="${sel}"
-            aria-label="Vano ${esc(v.v)}, ${esc(e.id)}${v.fecha ? ', ' + fechaAR(v.fecha) : ''}${v.fotos ? ', con fotos' : ''}">
+          return `<button class="vano ${sel ? 'elegido' : ''} ${e.cert ? 'vano-cert' : ''}" style="--c:${e.color};--f:${e.fondo}" data-accion="elegir" data-clave="${esc(v.clave)}" aria-pressed="${sel}"
+            aria-label="Vano ${esc(v.v)}, ${esc(e.largo)}${v.fecha ? ', ' + fechaAR(v.fecha) : ''}${v.fotos ? ', con fotos' : ''}">
             ${sel ? `<span class="tilde">${icono.ok}</span>` : ''}
             <strong>${esc(v.v)}</strong>
-            <span class="vano-estado">${esc(e.corto)}</span>
+            <span class="vano-estado">${esc(e.texto)}</span>
             ${v.fecha ? `<span class="vano-fecha">${fechaAR(v.fecha).slice(0, 5)}</span>` : ''}
             ${v.fotos || enCola ? `<span class="vano-foto ${enCola ? 'en-cola' : ''}" title="${enCola ? enCola + ' en cola' : v.fotos + ' enviadas'}">${icono.camara}</span>` : ''}
           </button>`;
@@ -403,7 +426,7 @@ function vistaTramo() {
       ${nSel
         ? `<div class="pie-texto"><strong>${nSel} vano${nSel === 1 ? '' : 's'} elegido${nSel === 1 ? '' : 's'}</strong><button class="enlace" data-accion="ninguno">Quitar selección</button></div>
            ${nSel === 1 ? botonFotos([...S.seleccion][0], 'btn-secundario') : ''}
-           <button class="btn btn-primario" data-accion="hoja-estado">Cambiar estado</button>`
+           <button class="btn btn-primario" data-accion="hoja-estado">${lt ? 'Observaciones' : 'Cambiar estado'}</button>`
         : `<div class="pie-texto"><strong>${esc(t.linea)}</strong><span class="${t._pendiente ? 'ambar' : 'verde'}">${t._pendiente ? 'Cambios sin enviar · se envían al volver la señal' : (S.meta.desdeCache && !navigator.onLine ? 'Sin señal · nada pendiente' : 'Todo enviado')}</span></div>`}
     </footer>
     ${S.hoja === 'estado' ? hojaEstado(t) : ''}
@@ -573,6 +596,7 @@ function hojaEstado(t) {
   const claves = [...S.seleccion];
   const n = claves.length;
   if (!n) return '';
+  if (esLimpieza(t) && !S.confirmar) return hojaLimpieza(t, claves);
   if (S.confirmar) {
     const e = infoEstado(S.confirmar);
     return `
@@ -606,6 +630,33 @@ function hojaEstado(t) {
   </div>`;
 }
 
+/** Limpieza de traza: observaciones que se pueden combinar, o certificar (excluyente). */
+function hojaLimpieza(t, claves) {
+  const n = claves.length;
+  const uno = n === 1 ? t.vanos[claves[0]] : null;
+  const actual = uno ? aspectoVano(t, uno) : null;
+  const algunoCert = claves.some(k => leerLimpieza(t.vanos[k].estado).cert);
+  return `
+  <div class="velo" data-accion="cerrar-hoja">
+    <div class="hoja" role="dialog" aria-modal="true" aria-label="Observaciones de limpieza de traza" data-accion="nada">
+      <div>
+        <span class="etiqueta">Limpieza de traza</span>
+        <strong class="hoja-titulo">${uno ? `Vano ${esc(uno.v)}` : `${n} vanos`}</strong>
+      </div>
+      ${uno ? `<p class="gris">Ahora: <strong style="color:${actual.color}">${esc(actual.largo)}</strong>${uno.fecha ? ` desde el ${fechaAR(uno.fecha)}` : ''}${uno.porNombre ? ` · ${esc(uno.porNombre)}` : ''}</p>` : ''}
+      ${uno ? lineaFotos(t, { clave: claves[0], ...uno }) : ''}
+      <p class="chico gris">Marcá todo lo que tenga el vano (puede ser más de una).${n > 1 ? ' Se guarda lo mismo en los ' + n + ' vanos.' : ''}</p>
+      <div class="opciones-obs">
+        ${OBS_LIMPIEZA.map(o => { const on = S.obsSel.has(o.id); return `<button class="opcion-obs ${on ? 'on' : ''}" style="--c:${o.color};--f:${o.fondo}" data-accion="obs-toggle" data-valor="${esc(o.id)}" aria-pressed="${on}">
+          <span class="caja">${on ? icono.ok : ''}</span><span>${esc(o.texto)}</span></button>`; }).join('')}
+      </div>
+      <button class="btn btn-primario btn-grande" data-accion="obs-guardar">${S.obsSel.size ? `Guardar ${S.obsSel.size} observaci${S.obsSel.size === 1 ? 'ón' : 'ones'}` : 'Guardar sin observaciones (Pendiente)'}${algunoCert ? ' · quita la certificación' : ''}</button>
+      <button class="opcion-estado opcion-cert" style="--c:#1D4ED8;--f:#E3ECFD" data-accion="estado" data-valor="${CERTIFICADO}"><i></i><span>Certificado${S.obsSel.size ? ' (borra las observaciones)' : ''}</span></button>
+      <button class="btn btn-secundario" data-accion="cerrar-hoja">Cancelar</button>
+    </div>
+  </div>`;
+}
+
 function hojaWpp() {
   const w = S.wpp;
   if (!w) return '';
@@ -615,6 +666,7 @@ function hojaWpp() {
       <div><span class="etiqueta">Estado guardado</span><strong class="hoja-titulo">${w.n} vano${w.n === 1 ? '' : 's'} · ${esc(w.estado)}</strong></div>
       <label>¿Querés avisar por WhatsApp? Podés editar el mensaje:
         <textarea data-wpp rows="8">${esc(w.texto)}</textarea></label>
+      <p class="chico ubic" data-ubic>${textoEstadoUbic(w.ubic)}</p>
       <button class="btn btn-wpp btn-grande" data-accion="enviar-wpp">${icono.wpp}Enviar por WhatsApp</button>
       <button class="btn btn-secundario" data-accion="cerrar-hoja">Ahora no</button>
     </div>
@@ -686,6 +738,7 @@ app.addEventListener('click', async e => {
   if (acc === 'nada') return;
   if (acc === 'cerrar-hoja') {
     if (el.classList.contains('velo') && e.target !== el) return;
+    if (S.wpp && S.wpp.reloj != null) navigator.geolocation.clearWatch(S.wpp.reloj);
     S.hoja = null; S.confirmar = null; S.wpp = null; limpiarCert(); conservarScroll(vistaTramo); return;
   }
   if (acc === 'salir') { limpiarSubs(); await db.salir(); location.hash = '#/'; return; }
@@ -697,7 +750,10 @@ app.addEventListener('click', async e => {
   if (acc === 'enviar-wpp') {
     const ta = app.querySelector('[data-wpp]');
     const texto = (ta ? ta.value : (S.wpp && S.wpp.texto) || '').trim();
-    if (texto) window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+    // se agrega la ubicación del celular (tomada mientras se mostraba este mensaje)
+    const ubic = S.wpp ? S.wpp.ubic : null;
+    if (texto) window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n' + textoUbicacion(ubic && ubic.ok ? ubic : null)), '_blank', 'noopener');
+    if (S.wpp && S.wpp.reloj != null) navigator.geolocation.clearWatch(S.wpp.reloj);
     S.wpp = null; S.hoja = null; conservarScroll(vistaTramo);
     return;
   }
@@ -708,12 +764,32 @@ app.addEventListener('click', async e => {
     return;
   }
   if (acc === 'todos') {
-    const t = tramoActual(); const f = FILTROS.find(x => x.id === S.filtro) || FILTROS[0];
+    const t = tramoActual(); const fs = filtrosDe(t); const f = fs.find(x => x.id === S.filtro) || fs[0];
     vanosDeTramo(t).filter(f.pasa).forEach(v => S.seleccion.add(v.clave));
     conservarScroll(vistaTramo); return;
   }
   if (acc === 'ninguno') { S.seleccion = new Set(); conservarScroll(vistaTramo); return; }
-  if (acc === 'hoja-estado') { S.hoja = 'estado'; S.confirmar = null; conservarScroll(vistaTramo); return; }
+  if (acc === 'hoja-estado') {
+    S.hoja = 'estado'; S.confirmar = null;
+    // limpieza: arranca con las observaciones que tienen en común los vanos elegidos
+    const t = tramoActual();
+    if (t && esLimpieza(t)) {
+      const listas = [...S.seleccion].map(k => leerLimpieza(t.vanos[k].estado).obs);
+      S.obsSel = new Set(listas.length ? listas.reduce((a, b) => a.filter(x => b.includes(x))) : []);
+    }
+    conservarScroll(vistaTramo); return;
+  }
+  if (acc === 'obs-toggle') {
+    const id = el.dataset.valor;
+    S.obsSel.has(id) ? S.obsSel.delete(id) : S.obsSel.add(id);
+    conservarScroll(vistaTramo); return;
+  }
+  if (acc === 'obs-guardar') return aplicar(textoLimpieza([...S.obsSel]));
+  if (acc === 'cat') {
+    S.cat = el.dataset.valor === 'limpieza' ? 'limpieza' : 'poda'; guardarPref('poda-cat', S.cat);
+    const m = app.querySelector('.scroll'); if (m) m.scrollTop = 0;
+    pintarListaInicio(); return;
+  }
   if (acc === 'accesos') { S.hoja = 'accesos'; conservarScroll(vistaTramo); return; }
   if (acc === 'tema') {
     const nuevo = temaActual() === 'oscuro' ? 'claro' : 'oscuro';
@@ -758,6 +834,28 @@ app.addEventListener('click', async e => {
   if (acc === 'aplicar') return aplicar(el.dataset.valor);
 });
 
+/** Busca la posición GPS mientras se muestra el mensaje de WhatsApp (se sigue afinando). */
+function buscarUbicacion(w) {
+  if (!('geolocation' in navigator)) { w.ubic = { error: 'Este equipo no da la ubicación' }; return; }
+  const pintar = () => { const el = app.querySelector('[data-ubic]'); if (el && S.wpp === w) el.innerHTML = textoEstadoUbic(w.ubic); };
+  try {
+    w.reloj = navigator.geolocation.watchPosition(p => {
+      w.ubic = { ok: true, lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      pintar();
+    }, err => {
+      if (w.ubic && w.ubic.ok) return;
+      w.ubic = { error: err.code === 1 ? 'Sin permiso de ubicación (se envía sin ubicación)' : 'No se pudo obtener la ubicación (se envía sin ubicación)' };
+      pintar();
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+  } catch (_) { w.ubic = { error: 'No se pudo obtener la ubicación' }; }
+}
+
+function textoEstadoUbic(u) {
+  if (!u || u.buscando) return '📍 Buscando la ubicación del celular…';
+  if (u.ok) return `📍 Se agrega la ubicación actual (±${Math.round(u.acc)} m)`;
+  return `📍 ${esc(u.error || 'Ubicación no disponible')}`;
+}
+
 function aplicar(estado) {
   const t = tramoActual();
   const claves = [...S.seleccion];
@@ -767,7 +865,9 @@ function aplicar(estado) {
   // Después de guardar se ofrece (no se manda solo) el aviso por WhatsApp
   const vanos = claves.map(k => ({ clave: k, ...t.vanos[k] })).sort((a, b) => (a.o || 0) - (b.o || 0));
   const empresas = [...new Set(vanos.map(v => v.empresa).filter(Boolean))];
-  S.wpp = { texto: mensajeWpp({ tramo: t, vanos, estado, fecha: hoyISO(), inspector: S.perfil.nombre || S.perfil.usuario || '', empresa: empresas.join(', ') }), n: claves.length, estado };
+  S.wpp = { texto: mensajeWpp({ tramo: t, vanos, estado, fecha: hoyISO(), inspector: S.perfil.nombre || S.perfil.usuario || '', empresa: empresas.join(', ') }),
+    n: claves.length, estado: esLimpieza(t) ? aspectoVano(t, { estado }).largo : estado, ubic: { buscando: true } };
+  buscarUbicacion(S.wpp);
   S.seleccion = new Set(); S.hoja = 'wpp'; S.confirmar = null; // la hoja ya confirma que se guardó
   if (navigator.vibrate) navigator.vibrate(30);
   conservarScroll(vistaTramo);

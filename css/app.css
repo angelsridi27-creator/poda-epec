@@ -413,3 +413,20 @@ label.btn { flex-direction: row; }
 .hoja textarea[data-wpp] { font-family: inherit; font-size: 14px; }
 
 :root[data-tema=oscuro] .btn-wpp { background: #1EA653; border-color: #1EA653; color: #fff; }
+
+/* Categoría principal: Poda | Limpieza de traza */
+.selector-cat { display: flex; gap: 0; margin: 10px 16px 0; background: var(--superficie-2, #EEF2F0); border: 1px solid var(--borde); border-radius: 12px; padding: 3px; }
+.selector-cat .seg { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 700; color: var(--gris); cursor: pointer; }
+.selector-cat .seg.activo { background: var(--verde); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.selector-cat .seg:focus-visible { outline: 3px solid #7DB8A2; }
+
+/* Observaciones de limpieza de traza (se pueden combinar) */
+.opciones-obs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opcion-obs { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--borde-fuerte); background: var(--superficie, #fff); font: inherit; font-weight: 700; color: var(--tinta); cursor: pointer; text-align: left; }
+.opcion-obs .caja { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--c); display: grid; place-items: center; color: #fff; flex-shrink: 0; }
+.opcion-obs .caja svg { width: 16px; height: 16px; }
+.opcion-obs.on { border-color: var(--c); background: var(--f); }
+.opcion-obs.on .caja { background: var(--c); }
+:root[data-tema=oscuro] .opcion-obs.on { background: color-mix(in srgb, var(--c) 22%, var(--superficie)); }
+.ubic { margin: 0; color: var(--gris); }
+.vano .vano-estado { line-height: 1.15; }
