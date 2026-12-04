@@ -7,7 +7,7 @@ import {
   OBS_LIMPIEZA, textoUbicacion,
   CAMPOS_ACCESO, accesosConCambios, leerUbicacion, linkComoLlegar, masRepetido, nuevoIdAcceso
 } from './logica.js';
-import { VERSION_APP } from './config.js';
+import { VERSION_APP, CORREO_ADMIN } from './config.js';
 import * as fotos from './fotos.js';
 import { generarPDF, detalleSugerido, nombreArchivo } from './certificado.js';
 
@@ -29,7 +29,11 @@ const app = document.getElementById('app');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esSup = () => S.perfil && S.perfil.rol === 'supervisor';
-const puedeUsar = () => S.perfil && S.perfil.activo !== false && ['inspector', 'supervisor'].includes(S.perfil.rol);
+const esDueno = () => !!(S.user && String(S.user.email || '').toLowerCase() === CORREO_ADMIN);
+// Un supervisor al que el administrador le sacó "App de poda" (permisos.ocultos) no puede entrar
+const sinAccesoApp = () => !esDueno() && S.perfil && S.perfil.rol === 'supervisor' &&
+  ((S.perfil.permisos && S.perfil.permisos.ocultos) || []).includes('appPoda');
+const puedeUsar = () => S.perfil && S.perfil.activo !== false && ['inspector', 'supervisor'].includes(S.perfil.rol) && !sinAccesoApp();
 
 function limpiarSubs() { S.subs.forEach(u => { try { u(); } catch (_) { /* nada */ } }); S.subs = []; }
 
@@ -177,9 +181,9 @@ function vistaSinPermiso() {
   render(`
   <div class="centro">
     <h1>${inactivo ? 'Usuario desactivado' : 'Usuario sin permisos'}</h1>
-    <p>${inactivo ? 'Tu usuario fue desactivado.' : deCuadrilla
+    <p>${inactivo ? 'Tu usuario fue desactivado.' : sinAccesoApp() ? 'Tu usuario no tiene acceso a la app de poda.' : deCuadrilla
       ? 'Este usuario es de la app de cuadrillas. Para certificar poda necesitás un usuario de inspector.'
-      : 'Tu usuario no tiene el rol de inspector de poda.'} Pedile al supervisor que lo revise.</p>
+      : 'Tu usuario no tiene el rol de inspector de poda.'} Pedile ${sinAccesoApp() ? 'al administrador' : 'al supervisor'} que lo revise.</p>
     <button class="btn" data-accion="salir">${icono.salir} Salir</button>
   </div>`);
 }
@@ -1085,9 +1089,21 @@ function escucharDatos() {
 vistaCargando();
 db.alCambiarSesion(async user => {
   S.user = user;
-  if (!user) { limpiarSubs(); S.perfil = null; S.tramos = {}; S.lista = []; return enrutar(); }
+  if (!user) { limpiarSubs(); if (S.perfilSub) { S.perfilSub(); S.perfilSub = null; } S.perfil = null; S.tramos = {}; S.lista = []; return enrutar(); }
   vistaCargando('Cargando tu usuario…');
   S.perfil = await db.obtenerPerfil(user);
+  // Perfil en vivo: si le sacan el acceso (o lo desactivan) mientras usa la app, sale al instante
+  if (S.perfilSub) { S.perfilSub(); S.perfilSub = null; }
+  if (S.perfil && !esDueno()) {
+    S.perfilSub = db.escucharMiPerfil(user.uid, d => {
+      if (!d || !S.perfil) return;
+      const podia = puedeUsar();
+      S.perfil = { ...S.perfil, activo: d.activo, rol: d.rol, permisos: d.permisos };
+      const puede = puedeUsar();
+      if (podia && !puede) { limpiarSubs(); S.tramos = {}; S.lista = []; S.cargado = false; enrutar(); }
+      else if (!podia && puede) { escucharDatos(); enrutar(); refrescarCola().then(() => enviarFotos()); }
+    });
+  }
   if (puedeUsar()) escucharDatos();
   enrutar();
   if (puedeUsar()) refrescarCola().then(() => enviarFotos());

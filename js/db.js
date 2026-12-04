@@ -49,6 +49,11 @@ export async function obtenerPerfil(user) {
   return { uid: user.uid, email: user.email, ...datos };
 }
 
+/** Mi propio perfil en vivo: si el administrador me saca el acceso, se aplica al instante. */
+export function escucharMiPerfil(uid, cb) {
+  return onSnapshot(doc(db, 'usuarios', uid), s => cb(s.exists() ? s.data() : null), () => {});
+}
+
 // ---------------- Datos de poda ----------------
 
 /**
