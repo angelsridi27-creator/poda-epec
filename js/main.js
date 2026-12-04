@@ -260,7 +260,7 @@ function pintarListaInicio() {
   if (!S.lista.length) {
     cont.innerHTML = S.meta.desdeCache && !navigator.onLine
       ? '<div class="vacio"><strong>Todavía no hay datos en este equipo</strong><span>Abrí la app una vez con señal para descargar los tramos. Después funciona sin conexión.</span></div>'
-      : '<div class="vacio"><strong>No hay tramos cargados</strong><span>Los tramos salen de la Hoja 1 de la planilla APP_Poda.</span></div>';
+      : '<div class="vacio"><strong>No hay tramos cargados</strong><span>Los tramos salen de las hojas Poda y Limpieza de traza de la planilla APP_Poda.</span></div>';
     return;
   }
 
@@ -270,7 +270,7 @@ function pintarListaInicio() {
   if (!deCat.length) {
     const cz = app.querySelector('[data-zonas]'); if (cz) cz.innerHTML = '';
     const cb = app.querySelector('[data-caja-buscar]'); if (cb) cb.hidden = true;
-    cont.innerHTML = `<div class="vacio"><strong>No hay tramos de ${S.cat === 'limpieza' ? 'limpieza de traza' : 'poda'} cargados</strong><span>${S.cat === 'limpieza' ? 'Los vanos de limpieza de traza salen de la Hoja 2 de la planilla APP_Poda.' : 'Los vanos de poda salen de la Hoja 1 de la planilla APP_Poda.'}</span></div>`;
+    cont.innerHTML = `<div class="vacio"><strong>No hay tramos de ${S.cat === 'limpieza' ? 'limpieza de traza' : 'poda'} cargados</strong><span>${S.cat === 'limpieza' ? 'Los vanos de limpieza de traza salen de la hoja "Limpieza de traza" de la planilla APP_Poda.' : 'Los vanos de poda salen de la hoja "Poda" de la planilla APP_Poda.'}</span></div>`;
     return;
   }
   const todas = zonasDe(deCat);
@@ -362,7 +362,7 @@ function vistaTramo() {
   const t = tramoActual();
   if (!t) {
     if (!S.cargado) return vistaCargando('Abriendo el tramo…');
-    render(`<div class="centro"><h1>Tramo no encontrado</h1><p>Puede que se haya sacado de la Hoja 1.</p><a class="btn" href="#/">Volver</a></div>`);
+    render(`<div class="centro"><h1>Tramo no encontrado</h1><p>Puede que se haya sacado de la planilla.</p><a class="btn" href="#/">Volver</a></div>`);
     return;
   }
   const vanos = vanosDeTramo(t);
