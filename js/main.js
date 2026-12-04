@@ -113,8 +113,8 @@ function refrescarAvisos() {
 // ---------------- Router ----------------
 
 function ruta() {
-  const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  return { a: a || '', b: b ? decodeURIComponent(b) : '' };
+  const [a, b, c] = location.hash.replace(/^#\/?/, '').split('/');
+  return { a: a || '', b: b ? decodeURIComponent(b) : '', c: c || '' };
 }
 
 function navegar(h) { if (location.hash !== h) location.hash = h; else enrutar(); }
@@ -125,6 +125,8 @@ function enrutar() {
   if (!S.perfil || !puedeUsar()) return vistaSinPermiso();
   const r = ruta();
   if (r.a === 't' && r.b) {
+    // link desde el panel de cuadrillas: #/t/<id>/peligrosa abre el tramo con ese filtro
+    if (r.c === 'peligrosa') { S.filtroAlAbrir = 'peligrosa'; S.tramoAbierto = null; history.replaceState(null, '', '#/t/' + encodeURIComponent(r.b)); }
     if (S.tramoAbierto !== r.b) { S.tramoAbierto = r.b; S.seleccion = new Set(); S.filtro = 'todos'; }
     if (S.filtroAlAbrir) { S.filtro = S.filtroAlAbrir; S.filtroAlAbrir = null; }
     return vistaTramo();
