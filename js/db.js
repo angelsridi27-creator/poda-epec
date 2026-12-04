@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, getDoc, onSnapshot, collection, writeBatch, serverTimestamp
+  doc, getDoc, setDoc, onSnapshot, collection, writeBatch, serverTimestamp, query, where
 } from 'firebase/firestore';
 import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS } from './config.js';
 import { hoyISO } from './logica.js';
@@ -70,6 +70,26 @@ export function escucharLineas(cb, onError) {
   return onSnapshot(collection(db, 'lineas'), s => {
     cb(Object.fromEntries(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])));
   }, onError);
+}
+
+/** Cambios de accesos hechos en la app que todavía no pasaron a la planilla. */
+export function escucharAccesosPendientes(cb, onError) {
+  return onSnapshot(query(collection(db, 'poda_accesos'), where('estado', '==', 'pendiente')),
+    s => cb(s.docs.map(d => ({ _id: d.id, ...d.data() }))), onError);
+}
+
+/**
+ * Alta, edición o baja de un acceso. Queda pendiente hasta que la sincronización lo pasa a la
+ * hoja Accesos. No se espera al servidor: sin señal queda en cola y se envía sola.
+ */
+export function guardarAcceso(op, { accesoId, lineaId, lineaNombre, datos }, perfil) {
+  const ref = doc(collection(db, 'poda_accesos'));
+  return setDoc(ref, {
+    op, accesoId, lineaId: String(lineaId || ''), lineaNombre: lineaNombre || '',
+    datos: datos || {}, estado: 'pendiente',
+    por: auth.currentUser.uid, porNombre: (perfil && (perfil.nombre || perfil.usuario)) || '',
+    creado: new Date().toISOString(), ts: serverTimestamp()
+  });
 }
 
 /**

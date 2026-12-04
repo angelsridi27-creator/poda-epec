@@ -4,7 +4,8 @@ import {
   ESTADOS, FILTROS, CERTIFICADO, infoEstado, vanosDeTramo, avanceTramo, sumarAvances,
   zonasDe, normalizar, fechaAR, telefono, peligrososDe, mensajeWpp, hoyISO,
   CATEGORIAS, categoriaDe, esLimpieza, filtrosDe, estadosDe, aspectoVano, leerLimpieza, textoLimpieza,
-  OBS_LIMPIEZA, textoUbicacion
+  OBS_LIMPIEZA, textoUbicacion,
+  CAMPOS_ACCESO, accesosConCambios, leerUbicacion, linkComoLlegar, masRepetido, nuevoIdAcceso
 } from './logica.js';
 import { VERSION_APP } from './config.js';
 import * as fotos from './fotos.js';
@@ -15,7 +16,7 @@ import { generarPDF, detalleSugerido, nombreArchivo } from './certificado.js';
 const S = {
   user: null, perfil: null,
   tramos: {}, lista: [], meta: { desdeCache: true, pendientes: false }, cargado: false, errorDatos: null,
-  lineas: {},
+  lineas: {}, accPend: [], accForm: null,
   subs: [],
   busqueda: '', filtro: 'todos', filtroAlAbrir: null, wpp: null, obsSel: new Set(), seleccion: new Set(), hoja: null, confirmar: null,
   instalar: null,
@@ -138,7 +139,7 @@ function enrutar() {
 function repintar() {
   const r = ruta();
   if (!S.user || !puedeUsar()) return;
-  if (S.hoja === 'cert' || S.hoja === 'wpp') return refrescarAvisos(); // no borrar lo que se está escribiendo
+  if (S.hoja === 'cert' || S.hoja === 'wpp' || S.hoja === 'acceso') return refrescarAvisos(); // no borrar lo que se está escribiendo
   if (r.a === 't') conservarScroll(vistaTramo);
   else pintarListaInicio();
 }
@@ -248,7 +249,10 @@ function vistaInicio() {
 }
 
 
-/** Caja de poda peligrosa del inicio: todas las zonas juntas (solo poda). */
+/** Valor especial del selector de zonas para ver la poda peligrosa. */
+const PELIGROSA = '__peligrosa__';
+
+/** Poda peligrosa de todas las zonas juntas (solo poda). */
 function cajaPeligrosa(tramos) {
   const peligro = peligrososDe(tramos);
   const n = peligro.reduce((a, x) => a + x.vanos.length, 0);
@@ -294,8 +298,11 @@ function pintarListaInicio() {
     return;
   }
   const todas = zonasDe(deCat);
+  // "⚠ Poda peligrosa" es una opción más junto a las zonas (solo poda y si hay)
+  const nPel = S.cat === 'poda' ? peligrososDe(deCat).reduce((a, x) => a + x.vanos.length, 0) : 0;
+  const valida = z => (z === PELIGROSA && nPel > 0) || todas.some(x => x.nombre === z);
   // la zona elegida se recuerda aunque esta categoría no tenga tramos en ella
-  if (S.zona && !todas.some(z => z.nombre === S.zona)) S.zona = '';
+  if (S.zona && !valida(S.zona)) S.zona = '';
   if (!S.zona) S.zona = (todas.some(z => z.nombre === leerPref('poda-zona')) && leerPref('poda-zona')) || (todas.length === 1 ? todas[0].nombre : '');
   const cajaZonas = app.querySelector('[data-zonas]');
   const cajaBuscar = app.querySelector('[data-caja-buscar]');
@@ -305,7 +312,6 @@ function pintarListaInicio() {
     if (cajaZonas) cajaZonas.innerHTML = '';
     if (cajaBuscar) cajaBuscar.hidden = true;
     cont.innerHTML = `
-      ${cajaPeligrosa(deCat)}
       <div><h2 class="titulo-zonas">Elegí la zona</h2><p class="nota">Vas a ver solo los tramos de esa zona. Después la podés cambiar arriba.</p></div>
       <div class="grilla-zonas">
         ${todas.map(z => {
@@ -316,16 +322,27 @@ function pintarListaInicio() {
             <div class="fila-esp chico"><span>${z.tramos.length} tramo${z.tramos.length === 1 ? '' : 's'} · ${av.cert} de ${av.total} certificados</span><span class="gris">${av.pct}%</span></div>
           </button>`;
         }).join('')}
+        ${nPel ? `<button class="tarjeta tarjeta-zona tarjeta-peligro" data-accion="zona" data-valor="${PELIGROSA}">
+            <strong class="tarjeta-titulo">⚠ Poda peligrosa</strong>
+            <span class="chico">${nPel} vano${nPel === 1 ? '' : 's'} en poda cerca, muy cerca o en altura, de todas las zonas</span>
+          </button>` : ''}
       </div>
       <p class="version centrado">v${VERSION_APP}</p>`;
     return;
   }
-  if (cajaBuscar) cajaBuscar.hidden = false;
   if (cajaZonas) {
     cajaZonas.innerHTML = `<div class="selector-zona" role="tablist" aria-label="Zona">
+      ${nPel ? `<button class="pill pill-peligro ${S.zona === PELIGROSA ? 'activo' : ''}" role="tab" aria-selected="${S.zona === PELIGROSA}" data-accion="zona" data-valor="${PELIGROSA}">⚠ Peligrosa · ${nPel}</button>` : ''}
       ${todas.map(z => `<button class="pill ${z.nombre === S.zona ? 'activo' : ''}" role="tab" aria-selected="${z.nombre === S.zona}" data-accion="zona" data-valor="${esc(z.nombre)}">${esc(z.nombre)}</button>`).join('')}
     </div>`;
   }
+  // Opción poda peligrosa: toda la poda peligrosa de todas las zonas, sin buscador
+  if (S.zona === PELIGROSA) {
+    if (cajaBuscar) cajaBuscar.hidden = true;
+    cont.innerHTML = cajaPeligrosa(deCat);
+    return;
+  }
+  if (cajaBuscar) cajaBuscar.hidden = false;
 
   const q = normalizar(S.busqueda);
   const zonas = todas.filter(z => z.nombre === S.zona).map(z => ({
@@ -334,7 +351,6 @@ function pintarListaInicio() {
   })).filter(z => z.tramos.length);
 
   cont.innerHTML = `
-    ${q ? '' : cajaPeligrosa(deCat)}
     ${zonas.length ? '' : '<p class="nota">Ningún tramo de esta zona coincide con la búsqueda.</p>'}
     ${zonas.map(z => {
       const avZ = sumarAvances(z.tramos.map(avanceTramo));
@@ -441,6 +457,7 @@ function vistaTramo() {
     ${S.hoja === 'estado' ? hojaEstado(t) : ''}
     ${S.hoja === 'wpp' ? hojaWpp() : ''}
     ${S.hoja === 'accesos' ? hojaAccesos(t, linea) : ''}
+    ${S.hoja === 'acceso' ? hojaAccesoForm(t, linea) : ''}
     ${S.hoja === 'cert' ? hojaCertificado(t) : ''}
     ${S.hoja === 'cola' ? hojaCola() : ''}
   </div>`);
@@ -683,30 +700,75 @@ function hojaWpp() {
 }
 
 function hojaAccesos(t, linea) {
-  const accesos = (linea && linea.accesos) || [];
+  const accesos = accesosConCambios(linea, t.lineaId, S.accPend);
   const tel = (nombre, num) => {
     const n = telefono(num);
     return n ? `<a class="btn btn-chico btn-secundario" href="tel:${esc(n)}">${icono.tel}${esc(nombre || 'Llamar')} · ${esc(num)}</a>` : (nombre ? `<span>${esc(nombre)}</span>` : '');
   };
+  const etiquetaPend = { alta: 'Nuevo · pasa a la planilla en la próxima sincronización', edicion: 'Editado · pasa a la planilla en la próxima sincronización', baja: 'Se borra en la próxima sincronización' };
   return `
   <div class="velo" data-accion="cerrar-hoja">
     <div class="hoja hoja-alta" role="dialog" aria-modal="true" aria-label="Accesos y OT" data-accion="nada">
       <div><span class="etiqueta">Accesos y OT</span><strong class="hoja-titulo">${esc(t.linea)}</strong></div>
       ${linea && linea.linkOT
-        ? `<a class="btn btn-primario" href="${esc(linea.linkOT)}" target="_blank" rel="noopener">${icono.doc}Ver la OT${linea.textoLinkOT ? '' : ''}</a>${linea.textoLinkOT ? `<span class="chico gris">${esc(linea.textoLinkOT)}</span>` : ''}`
+        ? `<a class="btn btn-primario" href="${esc(linea.linkOT)}" target="_blank" rel="noopener">${icono.doc}Ver la OT</a>${linea.textoLinkOT ? `<span class="chico gris">${esc(linea.textoLinkOT)}</span>` : ''}`
         : '<p class="nota">Esta línea no tiene link de OT cargado (columna H de Control de Tramos).</p>'}
-      <h3 class="subtitulo">Accesos y contactos · ${accesos.length}</h3>
-      ${accesos.length ? accesos.map(a => `
-        <div class="acceso">
+      <div class="fila-esp"><h3 class="subtitulo">Accesos y contactos · ${accesos.filter(a => a._pend !== 'baja').length}</h3>
+        ${t.lineaId ? '<button class="btn btn-chico btn-secundario" data-accion="acc-nuevo">+ Agregar acceso</button>' : ''}</div>
+      ${accesos.length ? accesos.map(a => {
+        const llegar = linkComoLlegar(a.ubic);
+        return `
+        <div class="acceso ${a._pend ? 'acceso-pend acceso-' + a._pend : ''}">
+          ${a._pend ? `<span class="acceso-marca">${etiquetaPend[a._pend]}</span>` : ''}
           <div class="fila-esp"><strong>${a.desde || a.hasta ? `Vanos ${esc(a.desde)}${a.hasta ? ' – ' + esc(a.hasta) : ''}` : 'Acceso'}</strong>${a.candado ? `<span class="estado">Candado ${esc(a.candado)}</span>` : ''}</div>
           ${a.campo ? `<span>Campo: ${esc(a.campo)}</span>` : ''}
           ${a.dueno || a.telDueno ? `<div class="fila-tel"><span class="chico gris">Dueño</span>${tel(a.dueno, a.telDueno)}</div>` : ''}
           ${a.encargado || a.telEncargado ? `<div class="fila-tel"><span class="chico gris">Encargado</span>${tel(a.encargado, a.telEncargado)}</div>` : ''}
           ${a.extra ? `<span class="chico">${esc(a.extra)}</span>` : ''}
           ${a.privado ? `<span class="chico gris">Privado: ${esc(a.privado)}</span>` : ''}
-        </div>`).join('') : '<p class="nota">No hay accesos cargados para esta línea (hoja Accesos de APP_Poda).</p>'}
+          ${(llegar || a.id) && a._pend !== 'baja' ? `<div class="acceso-acciones">
+            ${llegar ? `<a class="btn btn-chico btn-secundario" href="${esc(llegar)}" target="_blank" rel="noopener">📍 Cómo llegar</a>` : ''}
+            ${a.id ? `<button class="btn btn-chico btn-secundario" data-accion="acc-editar" data-id="${esc(a.id)}">Editar</button>
+              <button class="btn btn-chico btn-peligro" data-accion="acc-borrar" data-id="${esc(a.id)}">Borrar</button>` : ''}
+          </div>` : ''}
+        </div>`;
+      }).join('') : '<p class="nota">No hay accesos cargados para esta línea. Podés agregar uno con "+ Agregar acceso".</p>'}
       <button class="btn btn-secundario" data-accion="cerrar-hoja">Cerrar</button>
     </div>
+  </div>`;
+}
+
+/** Formulario para agregar o editar un acceso. */
+function hojaAccesoForm(t, linea) {
+  const f = S.accForm;
+  if (!f) return '';
+  const d = f.datos;
+  const otros = ((linea && linea.accesos) || []);
+  const zonas = [...new Set(otros.map(a => a.zonaPoda).filter(Boolean))];
+  const privados = [...new Set([...otros.map(a => a.privado), ...((linea && linea.privados) || [])].filter(Boolean))];
+  const campo = c => {
+    const v = esc(d[c.k] || '');
+    const lista = c.k === 'zonaPoda' ? 'dl-zonas' : c.k === 'privado' ? 'dl-privados' : '';
+    return c.largo
+      ? `<label class="campo-ancho">${c.t}<textarea data-acc="${c.k}" rows="2">${v}</textarea></label>`
+      : `<label class="${c.corto ? 'campo-corto' : 'campo-ancho'}">${c.t}<input data-acc="${c.k}" value="${v}" ${c.tel ? 'inputmode="tel" autocomplete="off"' : ''} ${lista ? `list="${lista}"` : ''}></label>`;
+  };
+  return `
+  <div class="velo" data-accion="acc-volver">
+    <form class="hoja hoja-alta" role="dialog" aria-modal="true" aria-label="${f.modo === 'alta' ? 'Agregar acceso' : 'Editar acceso'}" data-form="acceso" data-accion="nada" novalidate>
+      <div><span class="etiqueta">${f.modo === 'alta' ? 'Agregar acceso' : 'Editar acceso'}</span><strong class="hoja-titulo">${esc(t.linea)}</strong></div>
+      <div class="form-acceso">${CAMPOS_ACCESO.map(campo).join('')}</div>
+      <datalist id="dl-zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+      <datalist id="dl-privados">${privados.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+      <div class="ubic-acceso">
+        <label class="campo-ancho">Ubicación (opcional)<input data-acc="ubic" value="${esc(d.ubic || '')}" placeholder="Link de Google Maps o coordenadas (-31.41, -64.18)" autocomplete="off"></label>
+        <button class="btn btn-chico btn-secundario" type="button" data-accion="acc-ubic">📍 Usar mi ubicación actual</button>
+        <span class="chico gris" data-acc-ubic>${esc(f.ubicMsg || 'Si estás en el lugar, tocá el botón. Desde la oficina podés pegar el link de Google Maps.')}</span>
+      </div>
+      <p class="nota">Pasa a la hoja Accesos de la planilla en la próxima sincronización (hasta 15 minutos). Funciona sin señal.</p>
+      <button class="btn btn-primario btn-grande" type="submit">${f.modo === 'alta' ? 'Agregar acceso' : 'Guardar cambios'}</button>
+      <button class="btn btn-secundario" type="button" data-accion="acc-volver">Cancelar</button>
+    </form>
   </div>`;
 }
 
@@ -716,6 +778,7 @@ app.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]');
   if (!f) return;
   e.preventDefault();
+  if (f.dataset.form === 'acceso') { guardarAccesoForm(); return; }
   if (f.dataset.form === 'login') {
     const d = Object.fromEntries(new FormData(f));
     if (!d.usuario || !d.clave) return vistaLogin('Completá usuario y contraseña.');
@@ -734,6 +797,7 @@ app.addEventListener('submit', async e => {
 app.addEventListener('input', e => {
   if (e.target.matches('[data-buscar]')) { S.busqueda = e.target.value; pintarListaInicio(); }
   if (e.target.matches('[data-cert]') && S.cert) S.cert[e.target.dataset.cert] = e.target.value;
+  if (e.target.matches('[data-acc]') && S.accForm) S.accForm.datos[e.target.dataset.acc] = e.target.value;
 });
 
 app.addEventListener('change', e => {
@@ -754,6 +818,42 @@ app.addEventListener('click', async e => {
   if (acc === 'reiniciar') { location.reload(); return; }
   if (acc === 'instalar' && S.instalar) { S.instalar.prompt(); S.instalar = null; refrescarAvisos(); return; }
 
+  if (acc === 'acc-nuevo' || acc === 'acc-editar') {
+    const t = tramoActual(); if (!t) return;
+    const linea = S.lineas['L' + t.lineaId];
+    if (acc === 'acc-nuevo') {
+      const otros = (linea && linea.accesos) || [];
+      S.accForm = { modo: 'alta', id: nuevoIdAcceso(), datos: {
+        zonaPoda: masRepetido(otros.map(a => a.zonaPoda)),
+        privado: masRepetido([...otros.map(a => a.privado), ...((linea && linea.privados) || [])]) } };
+    } else {
+      const a = accesosConCambios(linea, t.lineaId, S.accPend).find(x => x.id === el.dataset.id);
+      if (!a) return;
+      const datos = {}; [...CAMPOS_ACCESO.map(c => c.k), 'ubic'].forEach(k => { datos[k] = a[k] || ''; });
+      S.accForm = { modo: 'edicion', id: a.id, datos };
+    }
+    S.hoja = 'acceso'; conservarScroll(vistaTramo);
+    return;
+  }
+  if (acc === 'acc-volver') {
+    if (el.classList.contains('velo') && e.target !== el) return;
+    if (S.accForm && S.accForm.reloj != null) navigator.geolocation.clearWatch(S.accForm.reloj);
+    S.accForm = null; S.hoja = 'accesos'; conservarScroll(vistaTramo); return;
+  }
+  if (acc === 'acc-ubic') { ubicacionAcceso(); return; }
+  if (acc === 'acc-borrar') {
+    const t = tramoActual(); if (!t) return;
+    const linea = S.lineas['L' + t.lineaId];
+    const a = accesosConCambios(linea, t.lineaId, S.accPend).find(x => x.id === el.dataset.id);
+    if (!a) return;
+    const nombre = a.desde || a.hasta ? `vanos ${a.desde}${a.hasta ? ' – ' + a.hasta : ''}` : 'este acceso';
+    if (!confirm(`¿Borrar el acceso de ${nombre}${a.candado ? ' (candado ' + a.candado + ')' : ''}?\n\nSe borra también de la hoja Accesos de la planilla.`)) return;
+    db.guardarAcceso('baja', { accesoId: a.id, lineaId: t.lineaId, lineaNombre: t.linea, datos: {} }, S.perfil)
+      .catch(err => toast('No se pudo borrar: ' + err.message, 'error'));
+    toast('Acceso borrado', 'ok');
+    conservarScroll(vistaTramo);
+    return;
+  }
   if (acc === 'filtro') { S.filtro = el.dataset.valor; conservarScroll(vistaTramo); return; }
   if (acc === 'ir-peligrosa') { S.filtroAlAbrir = 'peligrosa'; location.hash = '#/t/' + encodeURIComponent(el.dataset.id); return; }
   if (acc === 'enviar-wpp') {
@@ -865,6 +965,41 @@ function textoEstadoUbic(u) {
   return `📍 ${esc(u.error || 'Ubicación no disponible')}`;
 }
 
+/** Toma la ubicación actual del celular para el acceso que se está cargando. */
+function ubicacionAcceso() {
+  const f = S.accForm; if (!f) return;
+  const msg = m => { f.ubicMsg = m; const el = app.querySelector('[data-acc-ubic]'); if (el) el.textContent = m; };
+  if (!('geolocation' in navigator)) return msg('Este equipo no da la ubicación.');
+  msg('Buscando la ubicación del celular…');
+  navigator.geolocation.getCurrentPosition(p => {
+    if (S.accForm !== f) return;
+    const v = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    f.datos.ubic = v;
+    const i = app.querySelector('[data-acc="ubic"]'); if (i) i.value = v;
+    msg(`Ubicación tomada (±${Math.round(p.coords.accuracy)} m).`);
+  }, err => msg(err.code === 1 ? 'Sin permiso de ubicación: habilitalo en el navegador o pegá el link.' : 'No se pudo obtener la ubicación. Probá de nuevo o pegá el link.'),
+  { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+
+function guardarAccesoForm() {
+  const f = S.accForm, t = tramoActual();
+  if (!f || !t) return;
+  // lo último escrito en pantalla
+  app.querySelectorAll('[data-acc]').forEach(i => { f.datos[i.dataset.acc] = i.value; });
+  const d = {};
+  Object.keys(f.datos).forEach(k => { d[k] = String(f.datos[k] || '').trim(); });
+  if (!['desde', 'hasta', 'candado', 'campo', 'dueno', 'telDueno', 'encargado', 'telEncargado', 'extra'].some(k => d[k])) {
+    return toast('Completá al menos un dato del acceso (vanos, candado, campo o contacto).', 'error');
+  }
+  const u = leerUbicacion(d.ubic);
+  if (u && u.invalida) return toast('La ubicación no se entiende: pegá un link de Google Maps o coordenadas como -31.41, -64.18.', 'error');
+  if (u && u.lat != null) d.ubic = u.lat.toFixed(6) + ',' + u.lng.toFixed(6);
+  db.guardarAcceso(f.modo, { accesoId: f.id, lineaId: t.lineaId, lineaNombre: t.linea, datos: d }, S.perfil)
+    .catch(err => toast('No se pudo guardar: ' + err.message, 'error'));
+  toast(f.modo === 'alta' ? 'Acceso agregado' : 'Acceso guardado', 'ok');
+  S.accForm = null; S.hoja = 'accesos'; conservarScroll(vistaTramo);
+}
+
 function aplicar(estado) {
   const t = tramoActual();
   const claves = [...S.seleccion];
@@ -937,6 +1072,10 @@ function escucharDatos() {
     S.cargado = true;
     repintar();
   }));
+  S.subs.push(db.escucharAccesosPendientes(lista => {
+    S.accPend = lista;
+    if (ruta().a === 't' && S.hoja === 'accesos') conservarScroll(vistaTramo);
+  }, err => console.warn('accesos', err)));
   S.subs.push(db.escucharLineas(lineas => {
     S.lineas = lineas;
     if (ruta().a === 't' && S.hoja === 'accesos') conservarScroll(vistaTramo);

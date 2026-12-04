@@ -206,3 +206,67 @@ export function fechaAR(iso) {
 export function telefono(t) {
   return String(t || '').replace(/[^\d+]/g, '');
 }
+
+// ---------------- Accesos (alta, edición y baja desde la app) ----------------
+
+/** Campos de un acceso, en el orden de la hoja Accesos (sin la línea). */
+export const CAMPOS_ACCESO = [
+  { k: 'desde', t: 'Vano desde', corto: true }, { k: 'hasta', t: 'Vano hasta', corto: true },
+  { k: 'candado', t: 'Candado', corto: true }, { k: 'campo', t: 'Campo' },
+  { k: 'dueno', t: 'Dueño' }, { k: 'telDueno', t: 'Celular del dueño', tel: true },
+  { k: 'encargado', t: 'Encargado' }, { k: 'telEncargado', t: 'Celular del encargado', tel: true },
+  { k: 'extra', t: 'Extra / indicaciones', largo: true },
+  { k: 'zonaPoda', t: 'Zona poda' }, { k: 'privado', t: 'Privado (empresa)' }
+];
+
+/**
+ * Accesos de una línea con los cambios hechos en la app que todavía no pasaron a la planilla.
+ * Cada acceso trae _pend: 'alta' | 'edicion' | 'baja' si tiene un cambio pendiente.
+ */
+export function accesosConCambios(linea, lineaId, pendientes) {
+  const lista = ((linea && linea.accesos) || []).map(a => ({ ...a }));
+  const propios = (pendientes || []).filter(p => String(p.lineaId) === String(lineaId))
+    .sort((a, b) => String(a.creado || '').localeCompare(String(b.creado || '')));
+  for (const p of propios) {
+    const i = lista.findIndex(a => a.id && a.id === p.accesoId);
+    if (p.op === 'baja') { if (i >= 0) lista[i] = { ...lista[i], _pend: 'baja' }; continue; }
+    const datos = { ...(p.datos || {}), id: p.accesoId };
+    if (i >= 0) lista[i] = { ...lista[i], ...datos, _pend: lista[i]._pend === 'alta' ? 'alta' : 'edicion' };
+    else lista.push({ ...datos, _pend: 'alta' });
+  }
+  return lista;
+}
+
+/** Interpreta la ubicación: coordenadas "lat,lng" o un link (de Google Maps u otro). */
+export function leerUbicacion(s) {
+  const t = String(s || '').trim();
+  if (!t) return null;
+  const m = t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+  if (m) {
+    const lat = Number(m[1]), lng = Number(m[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  if (/^https?:\/\//i.test(t)) return { url: t };
+  return { invalida: true };
+}
+
+/** Link para abrir el recorrido hasta el acceso en Google Maps. */
+export function linkComoLlegar(s) {
+  const u = leerUbicacion(s);
+  if (!u || u.invalida) return '';
+  return u.url || `https://www.google.com/maps/dir/?api=1&destination=${u.lat},${u.lng}`;
+}
+
+/** Valor más repetido (para proponer la zona de poda de un acceso nuevo). */
+export function masRepetido(valores) {
+  const c = {};
+  let mejor = '', n = 0;
+  for (const v of valores) { if (!v) continue; c[v] = (c[v] || 0) + 1; if (c[v] > n) { n = c[v]; mejor = v; } }
+  return mejor;
+}
+
+/** ID para un acceso nuevo (el mismo formato que pone la planilla). */
+export function nuevoIdAcceso() {
+  const b = new Uint8Array(8); crypto.getRandomValues(b);
+  return 'A' + Array.from(b, x => x.toString(16).padStart(2, '0')).join('').slice(0, 11);
+}

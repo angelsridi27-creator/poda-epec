@@ -430,3 +430,27 @@ label.btn { flex-direction: row; }
 :root[data-tema=oscuro] .opcion-obs.on { background: color-mix(in srgb, var(--c) 22%, var(--superficie)); }
 .ubic { margin: 0; color: var(--gris); }
 .vano .vano-estado { line-height: 1.15; }
+
+/* Poda peligrosa como opción del selector de zonas */
+.pill-peligro { border-color: #F3B4AE; color: #B42318; background: #FFF1F0; }
+.pill-peligro.activo { background: #B42318; border-color: #B42318; color: #fff; }
+.tarjeta-peligro { border-color: #F3B4AE; background: #FFF1F0; }
+.tarjeta-peligro .tarjeta-titulo { color: #B42318; }
+:root[data-tema=oscuro] .pill-peligro { background: #2E1513; border-color: #6B2A24; color: #F6A49B; }
+:root[data-tema=oscuro] .pill-peligro.activo { background: #B42318; border-color: #B42318; color: #fff; }
+:root[data-tema=oscuro] .tarjeta-peligro { background: #2E1513; border-color: #6B2A24; }
+:root[data-tema=oscuro] .tarjeta-peligro .tarjeta-titulo { color: #F6A49B; }
+
+/* Accesos: alta, edición y baja desde la app */
+.acceso-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.acceso-pend { border-style: dashed; }
+.acceso-marca { align-self: flex-start; font-size: 12px; font-weight: 600; color: #8A5A00; background: #FFF4D6; border-radius: 6px; padding: 2px 8px; }
+.acceso-baja { opacity: .6; }
+.acceso-baja .acceso-marca { color: #B42318; background: #FFF1F0; }
+.form-acceso { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.form-acceso .campo-ancho { grid-column: span 3; }
+.ubic-acceso { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ubic-acceso label { width: 100%; }
+:root[data-tema=oscuro] .acceso-marca { background: #3A2E10; color: #F5C66B; }
+:root[data-tema=oscuro] .acceso-baja .acceso-marca { background: #2E1513; color: #F6A49B; }
+.hoja .fila-esp > .btn-chico { white-space: nowrap; flex-shrink: 0; }
