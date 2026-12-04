@@ -10,6 +10,8 @@ export const ESTADOS = [
   { id: 'Restos de Poda', corto: 'Restos', grupo: 'restos', color: '#C2410C', fondo: '#FFEDE3' },
   // limpieza leve que pide el inspector al ir a certificar una poda
   { id: 'Limpieza de Traza', corto: 'Limpieza traza', grupo: 'restos', color: '#0F766E', fondo: '#DDF3EF' },
+  // la empresa terminó el vano y falta que el inspector lo certifique
+  { id: 'Realizado', corto: 'Realizado', grupo: 'realizado', color: '#0E7490', fondo: '#E0F2F7' },
   { id: 'Certificado', corto: 'Certificado', grupo: 'certificado', color: '#1D4ED8', fondo: '#E3ECFD' }
 ];
 export const PENDIENTE = ESTADOS[0].id;
@@ -37,25 +39,25 @@ export const FILTROS = [
   { id: 'peligrosa', texto: '⚠ Peligrosa', pasa: esPeligroso }
 ];
 
-/** Vanos con poda peligrosa de una lista de tramos, agrupados por tramo (solo poda). */
+/** Vanos con poda peligrosa de una lista de tramos, agrupados por tramo (solo poda), por zona y tramo. */
 export function peligrososDe(tramos) {
-  return tramos.filter(t => !esLimpieza(t)).map(t => ({ t, vanos: vanosDeTramo(t).filter(esPeligroso) })).filter(x => x.vanos.length);
+  return tramos.filter(t => !esLimpieza(t))
+    .sort((a, b) => String(a.zona || '').localeCompare(String(b.zona || ''), 'es') || (a.tramo || 0) - (b.tramo || 0))
+    .map(t => ({ t, vanos: vanosDeTramo(t).filter(esPeligroso) })).filter(x => x.vanos.length);
 }
 
-/** Mensaje de WhatsApp para avisar un cambio de estado. */
-export function mensajeWpp({ tramo, vanos, estado, fecha, inspector, empresa }) {
+/** Mensaje de WhatsApp para avisar un cambio de estado: zona y tramo, abajo la línea. */
+export function mensajeWpp({ tramo, vanos, estado, empresa }) {
   const lista = vanos.map(v => v.v).join(', ');
   const titulo = esLimpieza(tramo) ? '*EPEC · Limpieza de traza en LAT*' : '*EPEC · Poda en LAT*';
   const est = esLimpieza(tramo) ? aspectoVano(tramo, { estado }).largo : estado;
   return [
     titulo,
-    `Línea: ${tramo.linea}`,
     `${tramo.zona ? tramo.zona + ' · ' : ''}Tramo ${tramo.tramoTxt || tramo.tramo}`,
+    `Línea: ${tramo.linea}`,
     `Vano${vanos.length === 1 ? '' : 's'}: ${lista}`,
     `Estado: *${est}*`,
-    `Fecha: ${fechaAR(fecha)}`,
-    empresa ? `Empresa: ${empresa}` : '',
-    inspector ? `Inspector: ${inspector}` : ''
+    empresa ? `Empresa: ${empresa}` : ''
   ].filter(Boolean).join('\n');
 }
 

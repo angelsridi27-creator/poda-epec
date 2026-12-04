@@ -245,6 +245,24 @@ function vistaInicio() {
   pintarListaInicio();
 }
 
+
+/** Caja de poda peligrosa del inicio: todas las zonas juntas (solo poda). */
+function cajaPeligrosa(tramos) {
+  const peligro = peligrososDe(tramos);
+  const n = peligro.reduce((a, x) => a + x.vanos.length, 0);
+  if (!n) return '';
+  return `
+    <section class="peligro" aria-label="Poda peligrosa">
+      <div><h2>⚠ Poda peligrosa · ${n} vano${n === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca y en altura de todas las zonas. Tocá un tramo para verla.</span></div>
+      ${peligro.map(({ t, vanos }) => `
+        <button class="peligro-tramo" data-accion="ir-peligrosa" data-id="${esc(t.id)}">
+          <span class="peligro-cab"><strong>${t.zona ? esc(t.zona) + ' · ' : ''}Tramo ${esc(t.tramoTxt || t.tramo)}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
+          <span class="chico">${esc(t.linea)}</span>
+          <span class="peligro-vanos">${vanos.map(v => { const e = infoEstado(v.estado); return `<span class="peligro-vano" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}</span>`; }).join('')}</span>
+        </button>`).join('')}
+    </section>`;
+}
+
 function pintarListaInicio() {
   const cont = app.querySelector('[data-lista]');
   if (!cont) return;
@@ -285,14 +303,13 @@ function pintarListaInicio() {
     if (cajaZonas) cajaZonas.innerHTML = '';
     if (cajaBuscar) cajaBuscar.hidden = true;
     cont.innerHTML = `
+      ${cajaPeligrosa(deCat)}
       <div><h2 class="titulo-zonas">Elegí la zona</h2><p class="nota">Vas a ver solo los tramos de esa zona. Después la podés cambiar arriba.</p></div>
       <div class="grilla-zonas">
         ${todas.map(z => {
           const av = sumarAvances(z.tramos.map(avanceTramo));
-          const nPel = peligrososDe(z.tramos).reduce((a, x) => a + x.vanos.length, 0);
           return `<button class="tarjeta tarjeta-zona" data-accion="zona" data-valor="${esc(z.nombre)}">
             <strong class="tarjeta-titulo">${esc(z.nombre)}</strong>
-            ${nPel ? `<span class="peligro-chip">⚠ ${nPel} vano${nPel === 1 ? '' : 's'} con poda peligrosa</span>` : ''}
             ${barraEstados(av)}
             <div class="fila-esp chico"><span>${z.tramos.length} tramo${z.tramos.length === 1 ? '' : 's'} · ${av.cert} de ${av.total} certificados</span><span class="gris">${av.pct}%</span></div>
           </button>`;
@@ -314,18 +331,8 @@ function pintarListaInicio() {
     tramos: z.tramos.filter(t => !q || normalizar(`${t.linea} tramo ${t.tramoTxt || t.tramo} ${t.zona}`).includes(q))
   })).filter(z => z.tramos.length);
 
-  const peligro = q ? [] : peligrososDe(todas.filter(z => z.nombre === S.zona).flatMap(z => z.tramos));
-  const nPeligro = peligro.reduce((a, x) => a + x.vanos.length, 0);
   cont.innerHTML = `
-    ${nPeligro ? `
-    <section class="peligro" aria-label="Poda peligrosa">
-      <div><h2>⚠ Poda peligrosa · ${nPeligro} vano${nPeligro === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca y en altura de esta zona. Tocá un tramo para verla.</span></div>
-      ${peligro.map(({ t, vanos }) => `
-        <button class="peligro-tramo" data-accion="ir-peligrosa" data-id="${esc(t.id)}">
-          <span class="peligro-cab"><strong>Tramo ${esc(t.tramoTxt || t.tramo)} · ${esc(t.linea)}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
-          <span class="peligro-vanos">${vanos.map(v => { const e = infoEstado(v.estado); return `<span class="peligro-vano" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}</span>`; }).join('')}</span>
-        </button>`).join('')}
-    </section>` : ''}
+    ${q ? '' : cajaPeligrosa(deCat)}
     ${zonas.length ? '' : '<p class="nota">Ningún tramo de esta zona coincide con la búsqueda.</p>'}
     ${zonas.map(z => {
       const avZ = sumarAvances(z.tramos.map(avanceTramo));
@@ -865,7 +872,7 @@ function aplicar(estado) {
   // Después de guardar se ofrece (no se manda solo) el aviso por WhatsApp
   const vanos = claves.map(k => ({ clave: k, ...t.vanos[k] })).sort((a, b) => (a.o || 0) - (b.o || 0));
   const empresas = [...new Set(vanos.map(v => v.empresa).filter(Boolean))];
-  S.wpp = { texto: mensajeWpp({ tramo: t, vanos, estado, fecha: hoyISO(), inspector: S.perfil.nombre || S.perfil.usuario || '', empresa: empresas.join(', ') }),
+  S.wpp = { texto: mensajeWpp({ tramo: t, vanos, estado, empresa: empresas.join(', ') }),
     n: claves.length, estado: esLimpieza(t) ? aspectoVano(t, { estado }).largo : estado, ubic: { buscando: true } };
   buscarUbicacion(S.wpp);
   S.seleccion = new Set(); S.hoja = 'wpp'; S.confirmar = null; // la hoja ya confirma que se guardó
