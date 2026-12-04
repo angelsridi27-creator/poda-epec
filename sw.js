@@ -1,10 +1,10 @@
 // Service worker: guarda la app en el teléfono para que abra sin señal.
-// Los datos (tramos, vanos) los maneja Firestore con su propia caché sin conexión.
-const VERSION = 'poda-v1.4.1';
+// Los datos (OT, marcas) los maneja Firestore con su propia caché sin conexión.
+const VERSION = 'cuadrillas-v1.5.1';
 const APP = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/main.js', './js/db.js', './js/logica.js', './js/config.js', './js/fotos.js', './js/certificado.js',
-  './icons/icono.svg', './icons/icono-180.png', './icons/icono-192.png', './icons/icono-512.png', './icons/epec.png'
+  './js/main.js', './js/db.js', './js/logica.js', './js/pdf.js', './js/config.js',
+  './icons/icono.svg', './icons/icono-180.png', './icons/icono-192.png', './icons/icono-512.png', './icons/logo-epec.png'
 ];
 const CDN = [
   'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js',
