@@ -104,6 +104,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde); }
 .tarjeta-ot { text-decoration: none; color: var(--tinta); }
 .tarjeta-titulo { font-size: 18px; line-height: 1.25; display: block; }
 .estado { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #EEF1F0; color: var(--gris); white-space: nowrap; }
+.tramo-cab { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.prioridad { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--verde-claro); color: var(--verde-osc); white-space: nowrap; }
 .estado-curso { background: var(--verde-claro); color: var(--verde); }
 .avance { height: 8px; border-radius: 4px; background: #E3E8E6; overflow: hidden; display: flex; }
 .avance span { display: block; height: 100%; }

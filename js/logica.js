@@ -39,10 +39,21 @@ export const FILTROS = [
   { id: 'peligrosa', texto: '⚠ Peligrosa', pasa: esPeligroso }
 ];
 
-/** Vanos con poda peligrosa de una lista de tramos, agrupados por tramo (solo poda), por zona y tramo. */
+/**
+ * Orden de los tramos dentro de una zona: por prioridad (columna PRIORIDAD de Control de Tramos,
+ * 1 = la más urgente) y, a igual prioridad o sin prioridad cargada, por número de tramo.
+ * Los tramos sin prioridad van al final.
+ */
+export function porPrioridad(a, b) {
+  const pa = a.prioridad > 0 ? a.prioridad : Infinity;
+  const pb = b.prioridad > 0 ? b.prioridad : Infinity;
+  return (pa === pb ? 0 : pa - pb) || (a.tramo || 0) - (b.tramo || 0);
+}
+
+/** Vanos con poda peligrosa de una lista de tramos, agrupados por tramo (solo poda), por zona y prioridad. */
 export function peligrososDe(tramos) {
   return tramos.filter(t => !esLimpieza(t))
-    .sort((a, b) => String(a.zona || '').localeCompare(String(b.zona || ''), 'es') || (a.tramo || 0) - (b.tramo || 0))
+    .sort((a, b) => String(a.zona || '').localeCompare(String(b.zona || ''), 'es') || porPrioridad(a, b))
     .map(t => ({ t, vanos: vanosDeTramo(t).filter(esPeligroso) })).filter(x => x.vanos.length);
 }
 
@@ -165,7 +176,7 @@ export function sumarAvances(avances) {
   return { total, porEstado, cert, pct: total ? Math.round(cert / total * 100) : 0, ultima, barra: Object.values(barra) };
 }
 
-/** Agrupa los tramos por zona, ordenados por número de tramo. */
+/** Agrupa los tramos por zona, ordenados por prioridad (y después por número de tramo). */
 export function zonasDe(tramos) {
   const zonas = {};
   for (const t of tramos) {
@@ -174,7 +185,7 @@ export function zonasDe(tramos) {
   return Object.keys(zonas).sort((a, b) => a.localeCompare(b, 'es')).map(nombre => ({
     nombre,
     id: idZona(nombre),
-    tramos: zonas[nombre].sort((a, b) => (a.tramo || 0) - (b.tramo || 0))
+    tramos: zonas[nombre].sort(porPrioridad)
   }));
 }
 

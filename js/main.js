@@ -266,7 +266,7 @@ function cajaPeligrosa(tramos) {
       <div><h2>⚠ Poda peligrosa · ${n} vano${n === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca y en altura de todas las zonas. Tocá un tramo para verla.</span></div>
       ${peligro.map(({ t, vanos }) => `
         <button class="peligro-tramo" data-accion="ir-peligrosa" data-id="${esc(t.id)}">
-          <span class="peligro-cab"><strong>${t.zona ? esc(t.zona) + ' · ' : ''}Tramo ${esc(t.tramoTxt || t.tramo)}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
+          <span class="peligro-cab"><strong>${t.zona ? esc(t.zona) + ' · ' : ''}Tramo ${esc(t.tramoTxt || t.tramo)}${t.prioridad > 0 ? ' · Prioridad ' + t.prioridad : ''}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
           <span class="chico">${esc(t.linea)}</span>
           <span class="peligro-vanos">${vanos.map(v => { const e = infoEstado(v.estado); return `<span class="peligro-vano" style="--c:${e.color}"><b>${esc(v.v)}</b> ${esc(e.corto)}${v.fecha ? ' · ' + fechaAR(v.fecha).slice(0, 5) : ''}</span>`; }).join('')}</span>
         </button>`).join('')}
@@ -367,7 +367,7 @@ function pintarListaInicio() {
             const av = avanceTramo(t);
             return `
             <a class="tarjeta tarjeta-tramo" href="#/t/${encodeURIComponent(t.id)}">
-              <div class="fila-esp"><span class="mono verde">Tramo ${esc(t.tramoTxt || t.tramo)}</span>
+              <div class="fila-esp"><span class="tramo-cab"><span class="mono verde">Tramo ${esc(t.tramoTxt || t.tramo)}</span>${t.prioridad > 0 ? `<span class="prioridad" title="Prioridad en Control de Tramos">Prioridad ${t.prioridad}</span>` : ''}</span>
                 ${t._pendiente ? '<span class="estado estado-pend">Sin enviar</span>' : av.total && av.cert === av.total ? '<span class="estado estado-cert">Certificado</span>' : ''}</div>
               <strong class="tarjeta-titulo">${esc(t.linea)}</strong>
               ${barraEstados(av)}
@@ -412,7 +412,7 @@ function vistaTramo() {
   <div class="pantalla ancha">
     ${encabezado({
       titulo: t.linea,
-      sub: `${lt ? 'Limpieza de traza · ' : ''}${t.zona} · Tramo ${t.tramoTxt || t.tramo}`,
+      sub: `${lt ? 'Limpieza de traza · ' : ''}${t.zona} · Tramo ${t.tramoTxt || t.tramo}${t.prioridad > 0 ? ' · Prioridad ' + t.prioridad : ''}`,
       volver: '#/',
       extra: `${lt ? '' : `<button class="btn-icono texto" data-accion="cert" aria-label="Certificado en PDF">${icono.doc}<span class="solo-ancho">Certificado</span></button>`}
               <button class="btn-icono texto" data-accion="accesos" aria-label="Accesos y OT">${icono.llave}<span class="solo-ancho">Accesos y OT</span></button>`
