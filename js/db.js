@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, getDoc, setDoc, onSnapshot, collection, writeBatch, serverTimestamp, query, where
+  doc, getDoc, setDoc, updateDoc, deleteField, onSnapshot, collection, writeBatch, serverTimestamp, query, where
 } from 'firebase/firestore';
 import { firebaseConfig, CORREO_ADMIN, DOMINIO_USUARIOS } from './config.js';
 import { hoyISO } from './logica.js';
@@ -132,4 +132,52 @@ export function cambiarEstados(tramo, claves, estado, perfil) {
   }
   lotes.push(b);
   return Promise.all(lotes.map(l => l.commit()));
+}
+
+// ---------------- Check list por zona ----------------
+// Colección poda_checklist:
+//   lista            items.{id} = { t: texto, o: orden, por, porNombre, cuando }  (el mismo para todas las zonas)
+//   zona_<idZona>    marcas.{id} = { ok, por, porNombre, cuando }                 (lo tildado en cada zona)
+// No se espera al servidor: sin señal queda en cola y se envía sola.
+
+const refLista = () => doc(db, 'poda_checklist', 'lista');
+const quien = perfil => ({
+  por: auth.currentUser.uid,
+  porNombre: (perfil && (perfil.nombre || perfil.usuario)) || '',
+  cuando: new Date().toISOString()
+});
+
+/** cb({ items: [{ id, t, ... }] en orden, zonas: { idZona: { itemId: marca } } }) */
+export function escucharChecklist(cb, onError) {
+  return onSnapshot(collection(db, 'poda_checklist'), s => {
+    const out = { items: [], zonas: {} };
+    s.docs.forEach(d => {
+      const x = d.data();
+      if (d.id === 'lista') {
+        out.items = Object.entries(x.items || {}).map(([id, v]) => ({ id, ...v }))
+          .sort((a, b) => (a.o || 0) - (b.o || 0));
+      } else if (d.id.startsWith('zona_')) out.zonas[d.id.slice(5)] = x.marcas || {};
+    });
+    cb(out);
+  }, onError);
+}
+
+export function agregarItemCheck(texto, perfil) {
+  const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  return setDoc(refLista(), {
+    items: { [id]: { t: texto, o: Date.now(), ...quien(perfil) } },
+    actualizado: serverTimestamp()
+  }, { merge: true });
+}
+
+export function borrarItemCheck(id) {
+  return updateDoc(refLista(), { [`items.${id}`]: deleteField(), actualizado: serverTimestamp() });
+}
+
+export function marcarCheck(zonaId, zonaNombre, itemId, ok, perfil) {
+  return setDoc(doc(db, 'poda_checklist', 'zona_' + zonaId), {
+    zona: zonaNombre,
+    marcas: { [itemId]: { ok: !!ok, ...quien(perfil) } },
+    actualizado: serverTimestamp()
+  }, { merge: true });
 }

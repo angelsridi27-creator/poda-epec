@@ -23,7 +23,9 @@ const S = {
   cola: [], colaRes: fotos.resumen([]), subiendo: [],
   zona: leerPref('poda-zona') || '',
   cat: leerPref('poda-cat') === 'limpieza' ? 'limpieza' : 'poda',
-  cert: null
+  cert: null,
+  // Check list por zona (el mismo para todas las zonas)
+  check: { items: [], zonas: {} }, checkAbierto: leerPref('poda-check') === '1', checkEditar: false, checkBorrar: null, checkNuevo: ''
 };
 const app = document.getElementById('app');
 
@@ -273,6 +275,68 @@ function cajaPeligrosa(tramos) {
     </section>`;
 }
 
+/** "2026-12-17T12:05:00.000Z" -> "17/12 09:05" (hora del equipo). */
+function fechaHoraCorta(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Check list de la zona: los ítems son los mismos en todas las zonas; lo tildado es de cada zona. */
+function cajaChecklist(z) {
+  const items = S.check.items;
+  const marcas = S.check.zonas[z.id] || {};
+  const hechos = items.filter(it => marcas[it.id] && marcas[it.id].ok).length;
+  const completo = items.length && hechos === items.length;
+  const cab = `
+    <button class="check-cab" data-accion="check-toggle" aria-expanded="${S.checkAbierto}">
+      <span><strong>☑ Check list de la zona</strong><span class="chico gris"> · ${esc(z.nombre)}</span></span>
+      <span class="check-cuenta ${completo ? 'check-completo' : ''}">${items.length ? `${hechos} de ${items.length}` : 'Sin ítems'} <span aria-hidden="true">${S.checkAbierto ? '▴' : '▾'}</span></span>
+    </button>`;
+  if (!S.checkAbierto) return `<section class="tarjeta checklist">${cab}</section>`;
+  const filas = items.map(it => {
+    const m = marcas[it.id];
+    const quien = m && m.porNombre ? `${m.ok ? '✓' : 'Destildado por'} ${esc(m.porNombre)}${m.cuando ? ' · ' + fechaHoraCorta(m.cuando) : ''}` : '';
+    const borrar = S.checkEditar
+      ? (S.checkBorrar === it.id
+        ? `<span class="check-borrar"><button class="btn btn-chico btn-peligro" data-accion="check-borrar" data-id="${esc(it.id)}">Eliminar de todas las zonas</button><button class="btn btn-chico" data-accion="check-no-borrar">No</button></span>`
+        : `<button class="btn btn-chico" data-accion="check-borrar" data-id="${esc(it.id)}" aria-label="Eliminar ${esc(it.t)}">Eliminar</button>`)
+      : '';
+    return `
+      <li class="check-item ${m && m.ok ? 'check-ok' : ''}">
+        <label><input type="checkbox" data-check="${esc(it.id)}" ${m && m.ok ? 'checked' : ''}><span>${esc(it.t)}</span></label>
+        ${quien ? `<span class="chico gris check-quien">${quien}</span>` : ''}
+        ${borrar}
+      </li>`;
+  }).join('');
+  return `
+    <section class="tarjeta checklist">
+      ${cab}
+      ${items.length ? `<ul class="check-lista">${filas}</ul>` : '<p class="nota">Todavía no hay ítems. Tocá "Editar lista" para agregar el primero.</p>'}
+      ${S.checkEditar ? `
+        <div class="check-nuevo">
+          <input data-check-nuevo maxlength="150" placeholder="Nuevo ítem (se agrega en todas las zonas)" value="${esc(S.checkNuevo)}" aria-label="Nuevo ítem del check list">
+          <button class="btn btn-chico btn-primario" data-accion="check-agregar">Agregar</button>
+        </div>` : ''}
+      <div class="check-pie">
+        <span class="chico gris">${S.checkEditar ? 'Los cambios de la lista valen para todas las zonas.' : 'Lo que tildás queda guardado con tu nombre y la hora.'}</span>
+        <button class="btn btn-chico" data-accion="check-editar">${S.checkEditar ? 'Listo' : 'Editar lista'}</button>
+      </div>
+    </section>`;
+}
+
+function agregarItemCheck() {
+  const texto = S.checkNuevo.replace(/\s+/g, ' ').trim();
+  if (!texto) return toast('Escribí el ítem que querés agregar.', 'error');
+  if (S.check.items.some(it => normalizar(it.t) === normalizar(texto))) return toast('Ese ítem ya está en el check list.', 'error');
+  if (S.check.items.length >= 80) return toast('El check list llegó al máximo de 80 ítems.', 'error');
+  S.checkNuevo = '';
+  db.agregarItemCheck(texto, S.perfil).catch(err => toast('No se pudo agregar: ' + (err.code === 'permission-denied' ? 'tu usuario no tiene permiso.' : err.message), 'error'));
+  pintarListaInicio();
+  const inp = app.querySelector('[data-check-nuevo]'); if (inp) inp.focus();
+}
+
 function pintarListaInicio() {
   const cont = app.querySelector('[data-lista]');
   if (!cont) return;
@@ -354,7 +418,10 @@ function pintarListaInicio() {
     tramos: z.tramos.filter(t => !q || normalizar(`${t.linea} tramo ${t.tramoTxt || t.tramo} ${t.zona}`).includes(q))
   })).filter(z => z.tramos.length);
 
+  const zonaSel = todas.find(z => z.nombre === S.zona);
+  const enfocado = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-check-nuevo]');
   cont.innerHTML = `
+    ${zonaSel ? cajaChecklist(zonaSel) : ''}
     ${zonas.length ? '' : '<p class="nota">Ningún tramo de esta zona coincide con la búsqueda.</p>'}
     ${zonas.map(z => {
       const avZ = sumarAvances(z.tramos.map(avanceTramo));
@@ -379,6 +446,9 @@ function pintarListaInicio() {
       </section>`;
     }).join('')}
     <p class="version centrado">v${VERSION_APP}${S.meta.desdeCache && !navigator.onLine ? ' · datos guardados en el equipo' : ''}</p>`;
+  // si se estaba escribiendo un ítem nuevo, el cursor sigue ahí aunque se haya vuelto a pintar
+  const inp = enfocado && cont.querySelector('[data-check-nuevo]');
+  if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   const m2 = app.querySelector('.scroll');
   if (m2) m2.scrollTop = top;
 }
@@ -800,12 +870,19 @@ app.addEventListener('submit', async e => {
 
 app.addEventListener('input', e => {
   if (e.target.matches('[data-buscar]')) { S.busqueda = e.target.value; pintarListaInicio(); }
+  if (e.target.matches('[data-check-nuevo]')) S.checkNuevo = e.target.value;
   if (e.target.matches('[data-cert]') && S.cert) S.cert[e.target.dataset.cert] = e.target.value;
   if (e.target.matches('[data-acc]') && S.accForm) S.accForm.datos[e.target.dataset.acc] = e.target.value;
 });
 
 app.addEventListener('change', e => {
   if (e.target.matches('input[data-fotos]')) agregarFotos(e.target);
+  if (e.target.matches('input[data-check]')) {
+    const z = zonasDe(S.lista).find(x => x.nombre === S.zona);
+    if (!z) return;
+    db.marcarCheck(z.id, z.nombre, e.target.dataset.check, e.target.checked, S.perfil)
+      .catch(err => toast('No se pudo guardar: ' + (err.code === 'permission-denied' ? 'tu usuario no tiene permiso.' : err.message), 'error'));
+  }
 });
 
 app.addEventListener('click', async e => {
@@ -820,6 +897,18 @@ app.addEventListener('click', async e => {
   }
   if (acc === 'salir') { limpiarSubs(); await db.salir(); location.hash = '#/'; return; }
   if (acc === 'reiniciar') { location.reload(); return; }
+  if (acc === 'check-toggle') { S.checkAbierto = !S.checkAbierto; guardarPref('poda-check', S.checkAbierto ? '1' : ''); if (!S.checkAbierto) { S.checkEditar = false; S.checkBorrar = null; } pintarListaInicio(); return; }
+  if (acc === 'check-editar') { S.checkEditar = !S.checkEditar; S.checkBorrar = null; pintarListaInicio(); return; }
+  if (acc === 'check-agregar') { agregarItemCheck(); return; }
+  if (acc === 'check-no-borrar') { S.checkBorrar = null; pintarListaInicio(); return; }
+  if (acc === 'check-borrar') {
+    const id = el.dataset.id;
+    if (S.checkBorrar !== id) { S.checkBorrar = id; pintarListaInicio(); return; } // primero pide confirmar
+    S.checkBorrar = null;
+    db.borrarItemCheck(id).catch(err => toast('No se pudo eliminar: ' + (err.code === 'permission-denied' ? 'tu usuario no tiene permiso.' : err.message), 'error'));
+    pintarListaInicio();
+    return;
+  }
   if (acc === 'instalar' && S.instalar) { S.instalar.prompt(); S.instalar = null; refrescarAvisos(); return; }
 
   if (acc === 'acc-nuevo' || acc === 'acc-editar') {
@@ -1022,6 +1111,7 @@ function aplicar(estado) {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-check-nuevo]')) { e.preventDefault(); agregarItemCheck(); return; }
   if (e.key === 'Escape' && S.hoja) { S.hoja = null; S.confirmar = null; limpiarCert(); conservarScroll(vistaTramo); }
   if (e.key === 'Escape' && S.hojaInicio) cerrarCola();
 });
@@ -1080,6 +1170,8 @@ function escucharDatos() {
     S.accPend = lista;
     if (ruta().a === 't' && S.hoja === 'accesos') conservarScroll(vistaTramo);
   }, err => console.warn('accesos', err)));
+  S.subs.push(db.escucharChecklist(c => { S.check = c; if (ruta().a !== 't' && !S.hoja) pintarListaInicio(); },
+    err => console.warn('checklist', err)));
   S.subs.push(db.escucharLineas(lineas => {
     S.lineas = lineas;
     if (ruta().a === 't' && S.hoja === 'accesos') conservarScroll(vistaTramo);

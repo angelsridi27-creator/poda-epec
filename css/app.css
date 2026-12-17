@@ -322,6 +322,22 @@ label.btn { flex-direction: row; }
 .tarjeta-zona:hover { border-color: var(--verde); }
 .tarjeta-zona:focus-visible { outline: 3px solid #7DB8A2; outline-offset: 1px; }
 
+/* ---------------- Check list de la zona ---------------- */
+.checklist { gap: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.check-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 4px 0; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; min-height: 40px; }
+.check-cuenta { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--fondo); color: var(--gris); white-space: nowrap; }
+.check-completo { background: var(--verde-claro); color: var(--verde); }
+.check-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.check-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--borde); }
+.check-item label { flex-direction: row; align-items: flex-start; gap: 10px; flex: 1 1 240px; cursor: pointer; min-height: 32px; line-height: 1.35; font-size: 15px; font-weight: 500; color: var(--tinta); }
+.check-item input[type=checkbox] { flex: none; margin-top: 1px; }
+.check-item.check-ok label { color: var(--gris); }
+.check-quien { flex: 0 1 auto; margin-left: 30px; }
+.check-borrar { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.check-nuevo { display: flex; gap: 8px; }
+.check-nuevo input { flex: 1; min-width: 0; }
+.check-pie { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
 /* ---------------- Modo oscuro ---------------- */
 :root { --superficie: #fff; }
 :root[data-tema=oscuro] {
@@ -365,6 +381,7 @@ label.btn { flex-direction: row; }
 :root[data-tema=oscuro] .pill.activo { background: var(--tinta); border-color: var(--tinta); color: var(--fondo); }
 :root[data-tema=oscuro] .lista li, :root[data-tema=oscuro] .tabla th { background: var(--superficie-2); }
 :root[data-tema=oscuro] .estado { background: var(--superficie-2); }
+:root[data-tema=oscuro] .prioridad, :root[data-tema=oscuro] .check-completo { color: #6CCBA4; }
 :root[data-tema=oscuro] .estado-cert { background: #1A2A4D; color: #9DB8FF; }
 :root[data-tema=oscuro] .estado-pend { background: var(--ambar-fondo); color: var(--ambar-tinta); }
 :root[data-tema=oscuro] .estado-error { background: #3A1A17; color: var(--rojo); }
