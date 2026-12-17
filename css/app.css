@@ -333,6 +333,9 @@ label.btn { flex-direction: row; }
 .check-item input[type=checkbox] { flex: none; margin-top: 1px; }
 .check-item.check-ok label { color: var(--gris); }
 .check-quien { flex: 0 1 auto; margin-left: 30px; }
+.check-bloq label { opacity: .55; cursor: not-allowed; }
+.check-bloq.check-ok label { opacity: 1; cursor: default; }
+.check-periodo { margin: -4px 0 0; }
 .check-borrar { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .check-nuevo { display: flex; gap: 8px; }
 .check-nuevo input { flex: 1; min-width: 0; }

@@ -283,37 +283,75 @@ function fechaHoraCorta(iso) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** Día del mes en que el check list vuelve a empezar (se destildan todos los ítems). */
+const DIA_REINICIO_CHECK = 20;
+
+/** Comienzo del período actual del check list: el último día 20 a las 00:00 (hora del equipo). */
+function inicioPeriodoCheck(ahora = new Date()) {
+  const d = new Date(ahora.getFullYear(), ahora.getMonth(), DIA_REINICIO_CHECK);
+  if (ahora < d) d.setMonth(d.getMonth() - 1);
+  return d;
+}
+// El día 20 a las 00:00 el check list vuelve a empezar: si la app está abierta, se vuelve a pintar
+let periodoCheck = inicioPeriodoCheck().getTime();
+setInterval(() => {
+  const p = inicioPeriodoCheck().getTime();
+  if (p !== periodoCheck) { periodoCheck = p; if (ruta().a !== 't' && !S.hoja) pintarListaInicio(); }
+}, 60000);
+const ddmm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+/**
+ * Estado del check list de una zona en el período actual. Lo tildado antes del último día 20 no cuenta
+ * (así se "destilda" solo cada mes, sin borrar nada). En escalera: un ítem se puede tildar si el de
+ * arriba ya está tildado, y destildar solo si el de abajo no lo está (se destilda de abajo hacia arriba).
+ */
+function estadoCheck(zonaId) {
+  const inicio = inicioPeriodoCheck();
+  const marcas = S.check.zonas[zonaId] || {};
+  const vigente = m => !!(m && m.cuando && new Date(m.cuando) >= inicio);
+  const ok = S.check.items.map(it => { const m = marcas[it.id]; return vigente(m) && m.ok === true; });
+  const filas = S.check.items.map((it, i) => {
+    const m = marcas[it.id];
+    return {
+      it, ok: ok[i], marca: vigente(m) ? m : null,
+      habilitado: ok[i] ? !ok[i + 1] : (i === 0 || ok[i - 1])
+    };
+  });
+  return { inicio, filas, hechos: ok.filter(Boolean).length };
+}
+
 /** Check list de la zona: los ítems son los mismos en todas las zonas; lo tildado es de cada zona. */
 function cajaChecklist(z) {
   const items = S.check.items;
-  const marcas = S.check.zonas[z.id] || {};
-  const hechos = items.filter(it => marcas[it.id] && marcas[it.id].ok).length;
+  const est = estadoCheck(z.id);
+  const hechos = est.hechos;
   const completo = items.length && hechos === items.length;
+  const proximo = new Date(est.inicio); proximo.setMonth(proximo.getMonth() + 1);
   const cab = `
     <button class="check-cab" data-accion="check-toggle" aria-expanded="${S.checkAbierto}">
-      <span><strong>☑ Check list de la zona</strong><span class="chico gris"> · ${esc(z.nombre)}</span></span>
+      <span><strong>☑ Check list de la zona</strong><span class="chico gris"> · ${esc(z.nombre)} · se reinicia el ${ddmm(proximo)}</span></span>
       <span class="check-cuenta ${completo ? 'check-completo' : ''}">${items.length ? `${hechos} de ${items.length}` : 'Sin ítems'} <span aria-hidden="true">${S.checkAbierto ? '▴' : '▾'}</span></span>
     </button>`;
   if (!S.checkAbierto) return `<section class="tarjeta checklist">${cab}</section>`;
-  const filas = items.map(it => {
-    const m = marcas[it.id];
+  const filas = est.filas.map(({ it, ok, marca: m, habilitado }) => {
     const quien = m && m.porNombre ? `${m.ok ? '✓' : 'Destildado por'} ${esc(m.porNombre)}${m.cuando ? ' · ' + fechaHoraCorta(m.cuando) : ''}` : '';
+    const bloqueo = habilitado ? '' : ok ? 'Para destildarlo, primero destildá el de abajo' : 'Se habilita al tildar el de arriba';
     const borrar = S.checkEditar
       ? (S.checkBorrar === it.id
         ? `<span class="check-borrar"><button class="btn btn-chico btn-peligro" data-accion="check-borrar" data-id="${esc(it.id)}">Eliminar de todas las zonas</button><button class="btn btn-chico" data-accion="check-no-borrar">No</button></span>`
         : `<button class="btn btn-chico" data-accion="check-borrar" data-id="${esc(it.id)}" aria-label="Eliminar ${esc(it.t)}">Eliminar</button>`)
       : '';
     return `
-      <li class="check-item ${m && m.ok ? 'check-ok' : ''}">
-        <label><input type="checkbox" data-check="${esc(it.id)}" ${m && m.ok ? 'checked' : ''}><span>${esc(it.t)}</span></label>
-        ${quien ? `<span class="chico gris check-quien">${quien}</span>` : ''}
+      <li class="check-item ${ok ? 'check-ok' : ''} ${habilitado ? '' : 'check-bloq'}">
+        <label${bloqueo ? ` title="${bloqueo}"` : ''}><input type="checkbox" data-check="${esc(it.id)}" ${ok ? 'checked' : ''} ${habilitado ? '' : 'disabled'}><span>${esc(it.t)}</span></label>
+        ${quien ? `<span class="chico gris check-quien">${quien}</span>` : !habilitado && !ok ? `<span class="chico gris check-quien">🔒 ${bloqueo}</span>` : ''}
         ${borrar}
       </li>`;
   }).join('');
   return `
     <section class="tarjeta checklist">
       ${cab}
-      ${items.length ? `<ul class="check-lista">${filas}</ul>` : '<p class="nota">Todavía no hay ítems. Tocá "Editar lista" para agregar el primero.</p>'}
+      ${items.length ? `<p class="chico gris check-periodo">Período del ${ddmm(est.inicio)} al ${ddmm(new Date(proximo - 864e5))}. Se tilda en orden, de arriba hacia abajo.</p><ul class="check-lista">${filas}</ul>` : '<p class="nota">Todavía no hay ítems. Tocá "Editar lista" para agregar el primero.</p>'}
       ${S.checkEditar ? `
         <div class="check-nuevo">
           <input data-check-nuevo maxlength="150" placeholder="Nuevo ítem (se agrega en todas las zonas)" value="${esc(S.checkNuevo)}" aria-label="Nuevo ítem del check list">
@@ -880,6 +918,8 @@ app.addEventListener('change', e => {
   if (e.target.matches('input[data-check]')) {
     const z = zonasDe(S.lista).find(x => x.nombre === S.zona);
     if (!z) return;
+    const fila = estadoCheck(z.id).filas.find(f => f.it.id === e.target.dataset.check);
+    if (!fila || !fila.habilitado) { e.target.checked = !e.target.checked; return pintarListaInicio(); } // en escalera
     db.marcarCheck(z.id, z.nombre, e.target.dataset.check, e.target.checked, S.perfil)
       .catch(err => toast('No se pudo guardar: ' + (err.code === 'permission-denied' ? 'tu usuario no tiene permiso.' : err.message), 'error'));
   }
