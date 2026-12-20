@@ -17,6 +17,7 @@ export const DOMINIO_USUARIOS = 'cuadrillas.app';
 
 // Script de la planilla APP_Poda que recibe las fotos y las manda a SharePoint
 // (implementación de la app web de API_PWA; la URL no cambia al publicar versiones nuevas).
-export const URL_FOTOS = 'https://script.google.com/macros/s/AKfycbz0IMl0nAI7lY8rtjzImtL0_URi38BNl3EETrYz1XiPKWCrdMZiMpM_PG4kfoh53UQ4CQ/exec';
+export const URL_FOTOS = '';
+// 1.8.2: las fotos se sacaron de la app; URL_FOTOS ya no se usa.
 
-export const VERSION_APP = '1.8.1';
+export const VERSION_APP = '1.8.2';

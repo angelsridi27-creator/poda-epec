@@ -103,6 +103,8 @@ function avisoInstalar() {
 }
 
 function avisoFotos() {
+  return ''; // 1.8.2: sin fotos
+  // eslint-disable-next-line no-unreachable
   const r = S.colaRes;
   if (!r.envios) return '';
   const subiendo = S.subiendo.length;
@@ -151,8 +153,8 @@ function repintar() {
 }
 
 window.addEventListener('hashchange', enrutar);
-window.addEventListener('online', () => { refrescarAvisos(); enviarFotos(); });
-setInterval(() => { if (S.colaRes.envios) enviarFotos(); }, 60000);
+window.addEventListener('online', () => { refrescarAvisos(); });
+// 1.8.2: se sacaron las fotos (ya no se envían a SharePoint desde la app).
 window.addEventListener('offline', refrescarAvisos);
 
 // ---------------- Vistas: acceso ----------------
@@ -554,7 +556,6 @@ function vistaTramo() {
             <strong>${esc(v.v)}</strong>
             <span class="vano-estado">${esc(e.texto)}</span>
             ${v.fecha ? `<span class="vano-fecha">${fechaAR(v.fecha).slice(0, 5)}</span>` : ''}
-            ${v.fotos || enCola ? `<span class="vano-foto ${enCola ? 'en-cola' : ''}" title="${enCola ? enCola + ' en cola' : v.fotos + ' enviadas'}">${icono.camara}</span>` : ''}
           </button>`;
         }).join('')}
       </div>
@@ -562,7 +563,6 @@ function vistaTramo() {
     <footer class="pie">
       ${nSel
         ? `<div class="pie-texto"><strong>${nSel} vano${nSel === 1 ? '' : 's'} elegido${nSel === 1 ? '' : 's'}</strong><button class="enlace" data-accion="ninguno">Quitar selección</button></div>
-           ${nSel === 1 ? botonFotos([...S.seleccion][0], 'btn-secundario') : ''}
            <button class="btn btn-primario" data-accion="hoja-estado">${lt ? 'Observaciones' : 'Cambiar estado'}</button>`
         : `<div class="pie-texto"><strong>${esc(t.linea)}</strong><span class="${t._pendiente ? 'ambar' : 'verde'}">${t._pendiente ? 'Cambios sin enviar · se envían al volver la señal' : (S.meta.desdeCache && !navigator.onLine ? 'Sin señal · nada pendiente' : 'Todo enviado')}</span></div>`}
     </footer>
@@ -582,6 +582,8 @@ function botonFotos(clave, clase = 'btn-secundario', texto = 'Fotos') {
 }
 
 function lineaFotos(t, v) {
+  return ''; // 1.8.2: sin fotos
+  // eslint-disable-next-line no-unreachable
   const enCola = S.colaRes.porVano[t.id + '|' + v.clave] || 0;
   const partes = [];
   if (v.fotos) partes.push(`${v.fotos} enviada${v.fotos === 1 ? '' : 's'} a SharePoint${v.fotoFecha ? ' · última ' + fechaAR(v.fotoFecha) : ''}`);
@@ -1233,12 +1235,13 @@ db.alCambiarSesion(async user => {
       S.perfil = { ...S.perfil, activo: d.activo, rol: d.rol, permisos: d.permisos };
       const puede = puedeUsar();
       if (podia && !puede) { limpiarSubs(); S.tramos = {}; S.lista = []; S.cargado = false; enrutar(); }
-      else if (!podia && puede) { escucharDatos(); enrutar(); refrescarCola().then(() => enviarFotos()); }
+      else if (!podia && puede) { escucharDatos(); enrutar(); }
     });
   }
   if (puedeUsar()) escucharDatos();
   enrutar();
-  if (puedeUsar()) refrescarCola().then(() => enviarFotos());
+  // Fotos que hayan quedado en cola en el equipo (versiones anteriores): se descartan, ya no se envían
+  fotos.listar().then(l => Promise.all(l.map(it => fotos.descartar(it.id)))).catch(() => null);
   // Deja guardada la librería del PDF para poder generar certificados sin señal
   if (puedeUsar() && navigator.onLine) setTimeout(() => import('pdf-lib').catch(() => null), 4000);
 });
