@@ -267,7 +267,7 @@ function cajaPeligrosa(tramos) {
   if (!n) return '';
   return `
     <section class="peligro" aria-label="Poda peligrosa">
-      <div><h2>⚠ Poda peligrosa · ${n} vano${n === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca y en altura de todas las zonas. Tocá un tramo para verla.</span></div>
+      <div><h2>⚠ Poda peligrosa · ${n} vano${n === 1 ? '' : 's'}</h2><span class="chico peligro-sub">Poda cerca, muy cerca, en altura y por encima del HdG de todas las zonas. Tocá un tramo para verla.</span></div>
       ${peligro.map(({ t, vanos }) => `
         <button class="peligro-tramo" data-accion="ir-peligrosa" data-id="${esc(t.id)}">
           <span class="peligro-cab"><strong>${t.zona ? esc(t.zona) + ' · ' : ''}Tramo ${esc(t.tramoTxt || t.tramo)}${t.prioridad > 0 ? ' · Prioridad ' + t.prioridad : ''}</strong><span class="chico">${vanos.length} vano${vanos.length === 1 ? '' : 's'} ›</span></span>
@@ -432,7 +432,7 @@ function pintarListaInicio() {
         }).join('')}
         ${nPel ? `<button class="tarjeta tarjeta-zona tarjeta-peligro" data-accion="zona" data-valor="${PELIGROSA}">
             <strong class="tarjeta-titulo">⚠ Poda peligrosa</strong>
-            <span class="chico">${nPel} vano${nPel === 1 ? '' : 's'} en poda cerca, muy cerca o en altura, de todas las zonas</span>
+            <span class="chico">${nPel} vano${nPel === 1 ? '' : 's'} en poda cerca, muy cerca, en altura o por encima del HdG, de todas las zonas</span>
           </button>` : ''}
       </div>
       <p class="version centrado">v${VERSION_APP}</p>`;

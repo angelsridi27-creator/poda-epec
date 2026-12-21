@@ -7,6 +7,8 @@ export const ESTADOS = [
   { id: 'Poda Cerca', corto: 'Cerca', grupo: 'podado', color: '#B7791F', fondo: '#FFF4D6' },
   { id: 'Poda Muy Cerca', corto: 'Muy cerca', grupo: 'podado', color: '#C62828', fondo: '#FDE8E7' },
   { id: 'Poda en Altura', corto: 'En altura', grupo: 'podado', color: '#6A1B9A', fondo: '#F3E8F8' },
+  // vegetación por encima del hilo de guardia
+  { id: 'Poda por Encima HdG', corto: 'Encima HdG', grupo: 'podado', color: '#9F1239', fondo: '#FFE4EC' },
   { id: 'Restos de Poda', corto: 'Restos', grupo: 'restos', color: '#C2410C', fondo: '#FFEDE3' },
   // limpieza leve que pide el inspector al ir a certificar una poda
   { id: 'Limpieza de Traza', corto: 'Limpieza traza', grupo: 'restos', color: '#0F766E', fondo: '#DDF3EF' },
@@ -23,7 +25,7 @@ export function infoEstado(id) {
 }
 
 /** Poda peligrosa: se muestra primero en el inicio. */
-export const PELIGROSOS = ['Poda Cerca', 'Poda Muy Cerca', 'Poda en Altura'];
+export const PELIGROSOS = ['Poda Cerca', 'Poda Muy Cerca', 'Poda en Altura', 'Poda por Encima HdG'];
 export function esPeligroso(v) { return PELIGROSOS.includes(infoEstado(v && v.estado).id); }
 
 /** Renglón de ubicación para el mensaje (link a Google Maps). */

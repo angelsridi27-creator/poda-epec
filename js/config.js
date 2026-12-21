@@ -19,5 +19,6 @@ export const DOMINIO_USUARIOS = 'cuadrillas.app';
 // (implementación de la app web de API_PWA; la URL no cambia al publicar versiones nuevas).
 export const URL_FOTOS = '';
 // 1.8.2: las fotos se sacaron de la app; URL_FOTOS ya no se usa.
+// 1.8.3: estado nuevo "Poda por Encima HdG" (cuenta como poda peligrosa).
 
-export const VERSION_APP = '1.8.2';
+export const VERSION_APP = '1.8.3';
