@@ -21,5 +21,6 @@ export const URL_FOTOS = '';
 // 1.8.2: las fotos se sacaron de la app; URL_FOTOS ya no se usa.
 // 1.8.3: estado nuevo "Poda por Encima HdG" (cuenta como poda peligrosa).
 // 1.9.0: usuarios de empresa privada (rol "empresa"): solo consulta de sus vanos (poda_empresas).
+// 1.9.1: el "Privado" de cada tramo sale de la columna EMPRESA de Control de Tramos.
 
-export const VERSION_APP = '1.9.0';
+export const VERSION_APP = '1.9.1';

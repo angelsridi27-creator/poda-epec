@@ -531,7 +531,8 @@ function vistaTramo() {
   const todosVisiblesElegidos = visibles.length && visibles.every(v => S.seleccion.has(v.clave));
   const empresas = [...new Set(vanos.map(v => v.empresa).filter(Boolean))];
   const linea = S.lineas['L' + t.lineaId];
-  const privados = empresas.length ? empresas : ((linea && linea.privados) || []);
+  // Empresa encargada del tramo: columna EMPRESA de Control de Tramos (1.9.1); si no está, la de los vanos o la línea
+  const privados = t.empresa ? [t.empresa] : empresas.length ? empresas : ((linea && linea.privados) || []);
 
   render(`
   <div class="pantalla ancha">
