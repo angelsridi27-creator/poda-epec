@@ -35,7 +35,14 @@ const esDueno = () => !!(S.user && String(S.user.email || '').toLowerCase() === 
 // Un supervisor al que el administrador le sacó "App de poda" (permisos.ocultos) no puede entrar
 const sinAccesoApp = () => !esDueno() && S.perfil && S.perfil.rol === 'supervisor' &&
   ((S.perfil.permisos && S.perfil.permisos.ocultos) || []).includes('appPoda');
-const puedeUsar = () => S.perfil && S.perfil.activo !== false && ['inspector', 'supervisor'].includes(S.perfil.rol) && !sinAccesoApp();
+// Empresa privada (1.9.0): solo consulta sus vanos; no cambia nada
+const esEmpresa = () => !!(S.perfil && S.perfil.rol === 'empresa');
+const puedeUsar = () => S.perfil && S.perfil.activo !== false &&
+  (['inspector', 'supervisor'].includes(S.perfil.rol) ? !sinAccesoApp() : esEmpresa() && !!S.perfil.empresaId);
+/** Acciones que una empresa privada no puede hacer (todo lo que cambia algo o muestra datos internos). */
+const SOLO_INTERNOS = ['elegir', 'todos', 'ninguno', 'aplicar', 'hoja-estado', 'estado', 'obs-toggle', 'obs-guardar', 'cert', 'generar-pdf',
+  'compartir-pdf', 'accesos', 'acc-nuevo', 'acc-editar', 'acc-borrar', 'acc-ubic', 'acc-volver', 'enviar-wpp', 'ver-cola', 'enviar-cola',
+  'descartar-foto', 'check-toggle', 'check-editar', 'check-agregar', 'check-borrar', 'check-no-borrar'];
 
 function limpiarSubs() { S.subs.forEach(u => { try { u(); } catch (_) { /* nada */ } }); S.subs = []; }
 
@@ -89,6 +96,14 @@ function avisoConexion() {
   return '';
 }
 
+/** Empresa privada: de cuándo son los datos (se actualizan con cada sincronización de la planilla). */
+function avisoEmpresa() {
+  if (!esEmpresa() || !S.cargado || S.errorDatos) return '';
+  const cuando = S.meta.actualizado ? fechaHoraCorta(S.meta.actualizado.toISOString()) : '';
+  if (!S.lista.length) return `<div class="aviso aviso-azul"><div><strong>Todavía no hay vanos de ${esc(S.perfil.empresa || 'la empresa')}</strong><span>Aparecen cuando EPEC los asigna a la empresa en la planilla.</span></div></div>`;
+  return `<div class="aviso aviso-azul"><div><strong>Solo consulta · ${esc(S.perfil.empresa || '')}</strong><span>Estado de tus vanos${cuando ? ' al ' + cuando : ''}. Se actualiza cada vez que EPEC sincroniza (cada 30 minutos como máximo).</span></div></div>`;
+}
+
 function avisoInstalar() {
   const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   if (standalone || window.innerWidth > 900) return '';
@@ -116,7 +131,7 @@ function avisoFotos() {
 
 function refrescarAvisos() {
   const el = app.querySelector('[data-avisos]');
-  if (el) el.innerHTML = avisoConexion() + avisoFotos() + (el.dataset.avisos === 'inicio' ? avisoInstalar() : '');
+  if (el) el.innerHTML = avisoConexion() + avisoFotos() + (el.dataset.avisos === 'inicio' ? avisoInstalar() + avisoEmpresa() : '');
 }
 
 // ---------------- Router ----------------
@@ -181,11 +196,11 @@ function vistaLogin(error = '') {
 
 function vistaSinPermiso() {
   const inactivo = S.perfil && S.perfil.activo === false;
-  const deCuadrilla = S.perfil && S.perfil.rol && !['inspector', 'supervisor'].includes(S.perfil.rol);
+  const deCuadrilla = S.perfil && S.perfil.rol && !['inspector', 'supervisor', 'empresa'].includes(S.perfil.rol);
   render(`
   <div class="centro">
     <h1>${inactivo ? 'Usuario desactivado' : 'Usuario sin permisos'}</h1>
-    <p>${inactivo ? 'Tu usuario fue desactivado.' : sinAccesoApp() ? 'Tu usuario no tiene acceso a la app de poda.' : deCuadrilla
+    <p>${inactivo ? 'Tu usuario fue desactivado.' : sinAccesoApp() ? 'Tu usuario no tiene acceso a la app de poda.' : esEmpresa() ? 'Tu usuario de empresa no tiene una empresa asignada.' : deCuadrilla
       ? 'Este usuario es de la app de cuadrillas. Para certificar poda necesitás un usuario de inspector.'
       : 'Tu usuario no tiene el rol de inspector de poda.'} Pedile ${sinAccesoApp() ? 'al administrador' : 'al supervisor'} que lo revise.</p>
     <button class="btn" data-accion="salir">${icono.salir} Salir</button>
@@ -241,10 +256,10 @@ function vistaInicio() {
     <div class="firma-barra">${FIRMA}</div>
     ${encabezado({
       titulo: 'Certificación de poda',
-      sub: `${p.nombre || p.usuario || ''} · ${esSup() ? 'Supervisor' : 'Inspector'}`,
+      sub: esEmpresa() ? `${p.empresa || p.nombre || ''} · Solo consulta` : `${p.nombre || p.usuario || ''} · ${esSup() ? 'Supervisor' : 'Inspector'}`,
       extra: `${botonTema()}<button class="btn-icono" data-accion="salir" aria-label="Salir">${icono.salir}</button>`
     })}
-    <div data-avisos="inicio">${avisoConexion()}${avisoFotos()}${avisoInstalar()}</div>
+    <div data-avisos="inicio">${avisoConexion()}${avisoFotos()}${avisoInstalar()}${avisoEmpresa()}</div>
     <div data-categoria>${selectorCategoria()}</div>
     <div data-zonas></div>
     <div class="buscador" data-caja-buscar>
@@ -461,7 +476,7 @@ function pintarListaInicio() {
   const zonaSel = todas.find(z => z.nombre === S.zona);
   const enfocado = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-check-nuevo]');
   cont.innerHTML = `
-    ${zonaSel ? cajaChecklist(zonaSel) : ''}
+    ${zonaSel && !esEmpresa() ? cajaChecklist(zonaSel) : ''}
     ${zonas.length ? '' : '<p class="nota">Ningún tramo de esta zona coincide con la búsqueda.</p>'}
     ${zonas.map(z => {
       const avZ = sumarAvances(z.tramos.map(avanceTramo));
@@ -524,7 +539,7 @@ function vistaTramo() {
       titulo: t.linea,
       sub: `${lt ? 'Limpieza de traza · ' : ''}${t.zona} · Tramo ${t.tramoTxt || t.tramo}${t.prioridad > 0 ? ' · Prioridad ' + t.prioridad : ''}`,
       volver: '#/',
-      extra: `${lt ? '' : `<button class="btn-icono texto" data-accion="cert" aria-label="Certificado en PDF">${icono.doc}<span class="solo-ancho">Certificado</span></button>`}
+      extra: esEmpresa() ? '' : `${lt ? '' : `<button class="btn-icono texto" data-accion="cert" aria-label="Certificado en PDF">${icono.doc}<span class="solo-ancho">Certificado</span></button>`}
               <button class="btn-icono texto" data-accion="accesos" aria-label="Accesos y OT">${icono.llave}<span class="solo-ancho">Accesos y OT</span></button>`
     })}
     <div data-avisos>${avisoConexion()}${avisoFotos()}</div>
@@ -539,10 +554,10 @@ function vistaTramo() {
         return `<button class="pill ${S.filtro === f.id ? 'activo' : ''} ${n ? '' : 'pill-vacio'}" data-accion="filtro" data-valor="${esc(f.id)}" aria-pressed="${S.filtro === f.id}">${f.color ? `<i class="punto" style="background:${f.color}"></i>` : ''}${esc(f.texto)} · ${n}</button>`;
       }).join('')}
     </nav>
-    <div class="barra-seleccion">
+    ${esEmpresa() ? `<div class="barra-seleccion"><span class="chico gris">Solo consulta${S.meta.actualizado ? ' · datos al ' + fechaHoraCorta(S.meta.actualizado.toISOString()) : ''}</span></div>` : `<div class="barra-seleccion">
       <span class="chico gris">Tocá los vanos para elegirlos</span>
       ${visibles.length ? `<button class="btn btn-chico btn-secundario" data-accion="${todosVisiblesElegidos ? 'ninguno' : 'todos'}">${todosVisiblesElegidos ? 'Quitar selección' : `Elegir los ${visibles.length}`}</button>` : ''}
-    </div>
+    </div>`}
     <main class="scroll contenido">
       ${visibles.length ? '' : '<p class="nota">No hay vanos en este filtro.</p>'}
       <div class="grilla-vanos">
@@ -550,6 +565,12 @@ function vistaTramo() {
           const e = aspectoVano(t, v);
           const sel = S.seleccion.has(v.clave);
           const enCola = S.colaRes.porVano[t.id + '|' + v.clave] || 0;
+          if (esEmpresa()) return `<div class="vano vano-consulta ${e.cert ? 'vano-cert' : ''}" style="--c:${e.color};--f:${e.fondo}" role="listitem"
+            aria-label="Vano ${esc(v.v)}, ${esc(e.largo)}${v.fecha ? ', ' + fechaAR(v.fecha) : ''}">
+            <strong>${esc(v.v)}</strong>
+            <span class="vano-estado">${esc(e.texto)}</span>
+            ${v.fecha ? `<span class="vano-fecha">${fechaAR(v.fecha).slice(0, 5)}</span>` : ''}
+          </div>`;
           return `<button class="vano ${sel ? 'elegido' : ''} ${e.cert ? 'vano-cert' : ''}" style="--c:${e.color};--f:${e.fondo}" data-accion="elegir" data-clave="${esc(v.clave)}" aria-pressed="${sel}"
             aria-label="Vano ${esc(v.v)}, ${esc(e.largo)}${v.fecha ? ', ' + fechaAR(v.fecha) : ''}${v.fotos ? ', con fotos' : ''}">
             ${sel ? `<span class="tilde">${icono.ok}</span>` : ''}
@@ -561,7 +582,8 @@ function vistaTramo() {
       </div>
     </main>
     <footer class="pie">
-      ${nSel
+      ${esEmpresa() ? `<div class="pie-texto"><strong>${esc(t.linea)}</strong><span class="gris">Solo consulta · ${S.meta.actualizado ? 'datos al ' + fechaHoraCorta(S.meta.actualizado.toISOString()) : 'sin fecha de actualización'}</span></div>`
+        : nSel
         ? `<div class="pie-texto"><strong>${nSel} vano${nSel === 1 ? '' : 's'} elegido${nSel === 1 ? '' : 's'}</strong><button class="enlace" data-accion="ninguno">Quitar selección</button></div>
            <button class="btn btn-primario" data-accion="hoja-estado">${lt ? 'Observaciones' : 'Cambiar estado'}</button>`
         : `<div class="pie-texto"><strong>${esc(t.linea)}</strong><span class="${t._pendiente ? 'ambar' : 'verde'}">${t._pendiente ? 'Cambios sin enviar · se envían al volver la señal' : (S.meta.desdeCache && !navigator.onLine ? 'Sin señal · nada pendiente' : 'Todo enviado')}</span></div>`}
@@ -917,7 +939,7 @@ app.addEventListener('input', e => {
 
 app.addEventListener('change', e => {
   if (e.target.matches('input[data-fotos]')) agregarFotos(e.target);
-  if (e.target.matches('input[data-check]')) {
+  if (e.target.matches('input[data-check]') && !esEmpresa()) {
     const z = zonasDe(S.lista).find(x => x.nombre === S.zona);
     if (!z) return;
     const fila = estadoCheck(z.id).filas.find(f => f.it.id === e.target.dataset.check);
@@ -932,6 +954,7 @@ app.addEventListener('click', async e => {
   if (!el) return;
   const acc = el.dataset.accion;
   if (acc === 'nada') return;
+  if (esEmpresa() && SOLO_INTERNOS.includes(acc)) return; // empresa privada: solo consulta
   if (acc === 'cerrar-hoja') {
     if (el.classList.contains('velo') && e.target !== el) return;
     if (S.wpp && S.wpp.reloj != null) navigator.geolocation.clearWatch(S.wpp.reloj);
@@ -1196,6 +1219,20 @@ if ('serviceWorker' in navigator) {
 function escucharDatos() {
   limpiarSubs();
   S.cargado = false; S.errorDatos = null;
+  if (esEmpresa()) {
+    // Empresa privada: solo su documento (sus vanos). No lee tramos, líneas, accesos ni check list.
+    S.subs.push(db.escucharEmpresa(S.perfil.empresaId, (tramos, meta) => {
+      S.tramos = Object.fromEntries(tramos.map(t => [t.id, t]));
+      S.lista = tramos; S.meta = meta; S.cargado = true; S.errorDatos = null;
+      repintar(); refrescarAvisos();
+    }, err => {
+      console.error(err);
+      S.errorDatos = err.code === 'permission-denied' ? 'Tu usuario no tiene permiso para ver los vanos de la empresa.' : err.message;
+      S.cargado = true;
+      repintar();
+    }));
+    return;
+  }
   S.subs.push(db.escucharTramos((tramos, meta) => {
     S.tramos = Object.fromEntries(tramos.map(t => [t.id, t]));
     S.lista = tramos;
@@ -1232,7 +1269,7 @@ db.alCambiarSesion(async user => {
     S.perfilSub = db.escucharMiPerfil(user.uid, d => {
       if (!d || !S.perfil) return;
       const podia = puedeUsar();
-      S.perfil = { ...S.perfil, activo: d.activo, rol: d.rol, permisos: d.permisos };
+      S.perfil = { ...S.perfil, activo: d.activo, rol: d.rol, permisos: d.permisos, empresa: d.empresa, empresaId: d.empresaId };
       const puede = puedeUsar();
       if (podia && !puede) { limpiarSubs(); S.tramos = {}; S.lista = []; S.cargado = false; enrutar(); }
       else if (!podia && puede) { escucharDatos(); enrutar(); }
@@ -1243,5 +1280,5 @@ db.alCambiarSesion(async user => {
   // Fotos que hayan quedado en cola en el equipo (versiones anteriores): se descartan, ya no se envían
   fotos.listar().then(l => Promise.all(l.map(it => fotos.descartar(it.id)))).catch(() => null);
   // Deja guardada la librería del PDF para poder generar certificados sin señal
-  if (puedeUsar() && navigator.onLine) setTimeout(() => import('pdf-lib').catch(() => null), 4000);
+  if (puedeUsar() && !esEmpresa() && navigator.onLine) setTimeout(() => import('pdf-lib').catch(() => null), 4000);
 });

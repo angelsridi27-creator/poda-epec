@@ -322,6 +322,9 @@ label.btn { flex-direction: row; }
 .tarjeta-zona:hover { border-color: var(--verde); }
 .tarjeta-zona:focus-visible { outline: 3px solid #7DB8A2; outline-offset: 1px; }
 
+/* Empresa privada: vanos de solo consulta (no se tocan) */
+.vano-consulta { cursor: default; }
+
 /* ---------------- Check list de la zona ---------------- */
 .checklist { gap: 10px; padding: 12px 14px; margin-bottom: 12px; }
 .check-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 4px 0; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; min-height: 40px; }

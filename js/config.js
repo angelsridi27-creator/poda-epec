@@ -20,5 +20,6 @@ export const DOMINIO_USUARIOS = 'cuadrillas.app';
 export const URL_FOTOS = '';
 // 1.8.2: las fotos se sacaron de la app; URL_FOTOS ya no se usa.
 // 1.8.3: estado nuevo "Poda por Encima HdG" (cuenta como poda peligrosa).
+// 1.9.0: usuarios de empresa privada (rol "empresa"): solo consulta de sus vanos (poda_empresas).
 
-export const VERSION_APP = '1.8.3';
+export const VERSION_APP = '1.9.0';

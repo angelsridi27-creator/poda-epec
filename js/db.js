@@ -70,6 +70,25 @@ export function escucharTramos(cb, onError) {
   }, onError);
 }
 
+/**
+ * Empresa privada (solo consulta): sus vanos, del documento que arma la sincronización de APP_Poda
+ * (poda_empresas/<empresaId>). Se devuelven con la misma forma que poda_tramos.
+ */
+export function escucharEmpresa(empresaId, cb, onError) {
+  return onSnapshot(doc(db, 'poda_empresas', empresaId), { includeMetadataChanges: true }, s => {
+    const d = s.exists() ? s.data() : {};
+    let lista = [];
+    try { lista = JSON.parse(d.tramos || '[]'); } catch (e) { lista = []; }
+    const tramos = lista.map(t => ({
+      id: t.id, zona: t.zona, tramo: t.tramo, tramoTxt: t.tramoTxt, linea: t.linea, categoria: t.categoria,
+      prioridad: t.prioridad || 0, lineaId: '',
+      vanos: Object.fromEntries((t.v || []).map(([k, v, o, estado, fecha]) => [k, { v, o, estado, fecha, empresa: d.empresa || '', activo: true }]))
+    }));
+    const act = d.actualizado && d.actualizado.toDate ? d.actualizado.toDate() : null;
+    cb(tramos, { desdeCache: s.metadata.fromCache, pendientes: false, actualizado: act, empresa: d.empresa || '' });
+  }, onError);
+}
+
 /** Líneas: accesos, link de la OT y empresas privadas. */
 export function escucharLineas(cb, onError) {
   return onSnapshot(collection(db, 'lineas'), s => {
